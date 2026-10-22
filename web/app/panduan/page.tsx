@@ -13,9 +13,38 @@ const C = {
   maFast: 5, maSlow: 20, macd: "12, 26, 9", confirmWindow: 10,
 };
 
+
+// Hasil backtest (selisih terhadap rata-rata semua saham pada hari yang sama, poin persentase).
+// Sumber: backtest_ringkasan.csv. Perbarui bila backtest dijalankan ulang.
+type Row = [string, string, string, string, string];
+const ADMD_ROWS: Row[] = [
+  ["Akumulasi", "1.416", "+0,11", "+0,25", "+0,20"],
+  ["Mark Up", "318", "−0,03", "−0,20", "−0,28"],
+  ["Distribusi", "2.834", "+0,05", "+0,13", "+0,36"],
+  ["Mark Down", "1.030", "+0,16", "+0,11", "+0,55"],
+];
+const COMBO_ROWS: Row[] = [
+  ["Selaras kuat", "950", "+0,14", "+0,15", "+0,04"],
+  ["Selaras awal", "202", "+0,44", "+0,44", "−0,24"],
+  ["Fase mendukung", "769", "+0,04", "+0,21", "+0,31"],
+  ["Waspada", "1.885", "+0,12", "+0,02", "+0,31"],
+  ["Swing: semua posisi baru", "1.368", "+0,02", "−0,16", "−0,25"],
+  ["Swing + fase mendukung", "463", "+0,43", "+0,25", "+0,06"],
+  ["Swing tanpa fase mendukung", "905", "−0,19", "−0,37", "−0,41"],
+];
+const Num = ({ v }: { v: string }) => <td className={`num ${v.startsWith("−") ? "neg" : "pos"}`}>{v}</td>;
+const ResultTable = ({ rows }: { rows: Row[] }) => (
+  <div className="scroll"><table>
+    <thead><tr><th>Kelompok</th><th className="num">Kejadian</th><th className="num">5 hari</th><th className="num">10 hari</th><th className="num">20 hari</th></tr></thead>
+    <tbody>{rows.map(([name, n, a, b, c]) => (
+      <tr key={name}><td>{name}</td><td className="num">{n}</td><Num v={a} /><Num v={b} /><Num v={c} /></tr>
+    ))}</tbody>
+  </table></div>
+);
+
 const SECTIONS = [
   ["ringkasan", "Ringkasan"], ["admd", "Siklus ADMD"], ["cross", "Cross MA"],
-  ["kombinasi", "Kombinasi"], ["strategi", "Strategi: masuk, hold, keluar"],
+  ["kombinasi", "Kombinasi"], ["uji", "Hasil uji historis"], ["strategi", "Strategi: masuk, hold, keluar"],
   ["membaca", "Membaca dashboard"], ["batasan", "Batasan"],
 ] as const;
 
@@ -30,7 +59,7 @@ export default function Panduan() {
       </nav>
 
       <div className="callout warn">
-        <p><b>Penting.</b> Panduan ini menjelaskan cara kerja alat dan aturan yang dipakainya. Isinya bukan saran investasi. Sinyal dihitung otomatis dari harga dan volume. ADMD dan Kombinasi belum diuji akurasinya secara historis, sedangkan aturan Cross MA yang sudah diuji tidak menunjukkan keuntungan rata-rata (lihat bagian Cross MA). Keputusan beserta risikonya tetap ada pada Anda.</p>
+        <p><b>Penting.</b> Panduan ini menjelaskan cara kerja alat dan aturan yang dipakainya. Isinya bukan saran investasi. Sinyal dihitung otomatis dari harga dan volume. Pengujian historis terhadap ADMD, Cross MA, dan Kombinasi tidak menemukan sinyal yang secara konsisten mengungguli rata-rata saham (lihat bagian Hasil uji historis). Keputusan beserta risikonya tetap ada pada Anda.</p>
       </div>
 
       {/* ───────────────────────── RINGKASAN ───────────────────────── */}
@@ -59,7 +88,7 @@ export default function Panduan() {
           <li><b>Mark Down</b>: harga turun cepat disertai volume.</li>
         </ul>
         <div className="callout">
-          <p>Alat ini tidak mengenali pola Wyckoff secara formal (misalnya Spring atau Sign of Strength). Ia memakai ukuran sederhana dari harga dan volume sebagai pendekatan, sehingga hasilnya perlu dibaca sebagai petunjuk, bukan kepastian.</p>
+          <p>Alat ini tidak mengenali pola Wyckoff secara formal (misalnya Spring atau Sign of Strength). Ia memakai ukuran sederhana dari harga dan volume sebagai pendekatan, sehingga hasilnya perlu dibaca sebagai petunjuk, bukan kepastian. Pengujian historis juga belum menemukan bahwa fase-fase ini memprediksi arah harga (lihat Hasil uji historis).</p>
         </div>
 
         <h3>Syarat setiap fase (pengaturan bawaan)</h3>
@@ -81,8 +110,10 @@ export default function Panduan() {
           </tbody>
         </table></div>
 
+        <p className="muted">Nama fase menggambarkan pola harga dan volume, bukan ramalan. Dalam pengujian historis, saham yang berstatus Distribusi atau Mark Down tidak diikuti kinerja yang lebih buruk daripada rata-rata saham.</p>
+
         <h3>Skor</h3>
-        <p>Skor 0–100 menunjukkan seberapa jelas kriteria sebuah sinyal terpenuhi. Skor <b>bukan probabilitas</b> harga akan naik atau turun. Karena syarat Akumulasi sudah ketat, banyak saham Akumulasi mendapat skor tinggi yang berdekatan, sehingga skor kurang membedakan satu saham dari yang lain. Gunakan skor sebagai pembanding kasar, bukan sebagai peringkat yang presisi.</p>
+        <p>Skor 0–100 menunjukkan seberapa jelas kriteria sebuah sinyal terpenuhi. Skor <b>bukan probabilitas</b> harga akan naik atau turun. Karena syarat Akumulasi sudah ketat, banyak saham Akumulasi mendapat skor tinggi yang berdekatan, sehingga skor kurang membedakan satu saham dari yang lain. Pengujian historis menunjukkan skor tidak membedakan hasil: saham dengan skor lebih tinggi tidak lebih baik daripada yang skornya lebih rendah. Jangan memakai skor sebagai peringkat kualitas.</p>
 
         <h3>Jika satu saham memenuhi beberapa sinyal</h3>
         <p>Satu saham hanya ditampilkan dalam satu fase per hari, dengan urutan prioritas <b>Mark Down, Mark Up, Distribusi, Akumulasi</b>. Karena Mark Up mensyaratkan Akumulasi, setiap saham Mark Up sebenarnya juga memenuhi Akumulasi, dan yang ditampilkan adalah Mark Up.</p>
@@ -128,7 +159,7 @@ export default function Panduan() {
           <li>Harga masuk dan keluar pada statistik riwayat di tab Cross MA adalah penutupan hari sinyal, tanpa biaya transaksi. Pada praktiknya Anda bertransaksi keesokan harinya, dengan harga yang bisa berbeda.</li>
         </ul>
 
-        <h3>Hasil uji historis</h3>
+        <h3>Hasil uji aturan Cross MA</h3>
         <p>Aturan ini diuji pada 45 saham LQ45 selama sekitar 5 tahun, dengan biaya transaksi 0,4% per putaran dan eksekusi di harga buka hari berikutnya. Data dibagi dua: bagian awal (sekitar 3 tahun) untuk memilih pengaturan, bagian akhir (sekitar 2 tahun) sebagai ujian.</p>
         <div className="scroll"><table>
           <thead><tr><th>Periode</th><th className="num">Jumlah posisi</th><th className="num">Menguntungkan</th><th className="num">Rata-rata per posisi</th><th className="num">Profit factor</th></tr></thead>
@@ -162,7 +193,32 @@ export default function Panduan() {
           </tbody>
         </table></div>
         <p className="muted">Saham di luar keempat kategori ini tidak ditampilkan. Daftar yang pendek adalah hal yang wajar, karena fungsi tab ini memang menyaring.</p>
-        <p>Kombinasi belum diuji secara historis. Belum terbukti bahwa menyaring posisi swing dengan fase ADMD memperbaiki hasil, jadi baca kategori &ldquo;Selaras kuat&rdquo; sebagai kesesuaian dua indikator, bukan sebagai jaminan.</p>
+        <p>Dalam pengujian historis, tidak ada kategori Kombinasi yang terbukti mengungguli rata-rata saham, dan kategori Waspada tidak diikuti kinerja yang lebih buruk (lihat Hasil uji historis). Baca kategori sebagai ringkasan kesesuaian dua indikator, bukan sebagai prediksi.</p>
+      </section>
+
+      {/* ───────────────────────── HASIL UJI ───────────────────────── */}
+      <section id="uji" className="guide-sec">
+        <h2>Hasil uji historis</h2>
+        <p>Detektor ADMD diputar ulang pada setiap hari bursa selama sekitar 4,8 tahun (Januari 2022 sampai Oktober 2026) untuk 45 saham LQ45, hanya dengan data yang tersedia pada hari itu. Setiap kemunculan sinyal yang baru dicatat, lalu return 5, 10, dan 20 hari bursa sesudahnya dibandingkan dengan rata-rata semua saham pada hari yang sama. Angka di tabel adalah <b>selisih</b> itu, dalam poin persentase, dihitung dari harga buka hari berikutnya. Selisih 0 berarti tidak ada keunggulan.</p>
+
+        <h3>Sinyal ADMD</h3>
+        <ResultTable rows={ADMD_ROWS} />
+        <h3>Kombinasi dan swing</h3>
+        <ResultTable rows={COMBO_ROWS} />
+
+        <h3>Yang ditemukan</h3>
+        <ul>
+          <li><b>Tidak ada sinyal yang terbukti.</b> Dari 33 hasil pengujian (11 kelompok dikali 3 horizon), tidak satu pun lolos ambang bukti kami: selisih yang cukup besar, searah di paruh awal dan paruh akhir data, dan didukung horizon lain. Selisih rata-ratanya kecil dan berada dalam kisaran yang biasa muncul secara kebetulan.</li>
+          <li><b>Distribusi, Mark Down, dan Waspada tidak diikuti kinerja yang lebih buruk.</b> Ketiganya diharapkan mendahului kinerja di bawah rata-rata, tetapi selisihnya justru sedikit positif di ketiga horizon. Polanya tidak kuat secara statistik, jadi jangan membacanya sebagai sinyal beli.</li>
+          <li><b>Mark Up tidak mengungguli.</b> Selisih 20 hari rata-rata −0,28%, dan hanya sekitar 41% kejadian yang lebih baik daripada rata-rata saham.</li>
+          <li><b>Skor tidak membedakan.</b> Saham dengan skor lebih tinggi tidak lebih baik daripada yang skornya lebih rendah. Pada Akumulasi, paruh skor atas rata-rata −0,06% dan paruh skor bawah +0,36% pada 20 hari.</li>
+          <li><b>Hasil Akumulasi bergantung pada beberapa saham.</b> Selisih 20 hari +0,20% berubah menjadi −0,20% bila tiga saham penyumbang terbesar dikeluarkan, dan arahnya berganti-ganti dari tahun ke tahun.</li>
+          <li><b>Satu petunjuk lemah.</b> Posisi swing yang dibuka saat fase Akumulasi atau Mark Up rata-rata lebih baik sekitar 0,3 sampai 0,6 poin daripada yang dibuka tanpa fase mendukung. Selisih ini tidak signifikan secara statistik dan tidak konsisten antar tahun. Setelah biaya 0,4% per putaran, kelompok dengan fase mendukung hanya impas, sedangkan kelompok tanpa fase mendukung rugi rata-rata sekitar 0,8% per posisi.</li>
+        </ul>
+        <div className="callout">
+          <p>Artinya, fase di dashboard berguna untuk mengelompokkan dan memantau pola harga dan volume, tetapi belum terbukti memprediksi saham mana yang akan lebih baik daripada rata-rata saham lainnya.</p>
+        </div>
+        <p className="muted">Batas pengujian: hanya anggota LQ45 yang berlaku sekarang (saham yang dulu keluar dari indeks tidak ikut diuji), satu periode sekitar 4,8 tahun, dan yang diukur adalah kinerja relatif terhadap rata-rata saham LQ45, bukan ketepatan membaca arah pasar secara keseluruhan. Selisih di tabel belum dikurangi biaya transaksi, simulasi target dan stop pada trade setup Mark Up tidak termasuk, dan hasil historis tidak menjamin hasil ke depan.</p>
       </section>
 
       {/* ───────────────────────── STRATEGI ───────────────────────── */}
@@ -170,25 +226,25 @@ export default function Panduan() {
         <h2>Strategi: masuk, hold, keluar</h2>
         <p>Bagian ini merangkum aturan yang dipakai alat untuk strategi swing jangka menengah, ditambah hal yang bisa dipertimbangkan saat memakai tab Kombinasi sebagai penyaring.</p>
         <div className="callout warn">
-          <p><b>Baca dulu hasil ujinya.</b> Aturan masuk, hold, dan keluar di bawah ini adalah aturan yang dijalankan alat. Pengujian historis (bagian Cross MA) menunjukkan aturan ini belum terbukti menguntungkan di saham LQ45 setelah biaya. Jangan membaca bagian ini sebagai jaminan bahwa mengikutinya akan menghasilkan keuntungan.</p>
+          <p><b>Baca dulu hasil ujinya.</b> Aturan masuk, hold, dan keluar di bawah ini adalah aturan yang dijalankan alat. Pengujian historis (lihat bagian Cross MA dan Hasil uji historis) menunjukkan aturan Cross MA belum terbukti menguntungkan setelah biaya, dan penyaringan dengan fase ADMD belum terbukti memperbaikinya secara meyakinkan. Jangan membaca bagian ini sebagai jaminan bahwa mengikutinya akan menghasilkan keuntungan.</p>
         </div>
 
         <h3>Masuk</h3>
         <p><b>Aturan alat:</b> MA{C.maFast} cross up MA{C.maSlow} dan MACD golden cross dalam {C.confirmWindow} hari bursa. Saat itu terjadi, saham muncul di <b>Sedang di-hold</b> pada tab Cross MA.</p>
-        <p><b>Untuk memperkuat keyakinan, cek:</b></p>
+        <p><b>Hal yang bisa dicek sebelum masuk (pengujian belum membuktikan bahwa ini memperbaiki hasil):</b></p>
         <ul>
           <li>Pada Kombinasi, saham berada di <b>Selaras kuat</b>, atau baru naik dari <b>Selaras awal</b>.</li>
           <li>Fase ADMD adalah Akumulasi atau Mark Up.</li>
           <li>Pada panel detail, harga masih punya ruang sebelum resistance 20 hari, dan checklist teknikal terpenuhi sebagian besar.</li>
           <li>Jika sinyalnya Mark Up, lihat entry, stop, target, dan RR yang dihitung alat.</li>
         </ul>
-        <p><b>Pertimbangkan menahan diri bila:</b> fase ADMD adalah Distribusi atau Mark Down, harga sudah naik jauh dari harga acuan sinyal, harga menempel di resistance, atau pasar sedang bergerak mendatar (banyak sinyal palsu). Ingat bahwa harga acuan adalah penutupan hari sinyal, sedangkan Anda baru bisa bertransaksi pada hari berikutnya.</p>
+        <p><b>Pertimbangkan menahan diri bila:</b> harga sudah naik jauh dari harga acuan sinyal, harga menempel di resistance, atau pasar sedang bergerak mendatar (banyak sinyal palsu). Ingat bahwa harga acuan adalah penutupan hari sinyal, sedangkan Anda baru bisa bertransaksi pada hari berikutnya.</p>
 
         <h3>Hold</h3>
         <p><b>Aturan alat:</b> tahan selama syarat keluar belum lengkap. Status <span className="tag ok">Tren masih utuh</span> berarti belum ada syarat keluar yang terpenuhi.</p>
         <ul>
           <li><span className="tag warn">Peringatan</span> adalah tanda untuk <b>meninjau ulang</b>, bukan perintah keluar. Satu syarat sudah terjadi, dan satu lagi menentukan.</li>
-          <li>Pada Kombinasi, kategori <b>Waspada</b> muncul bila fase ADMD memburuk sementara posisi masih di-hold. Itu tanda dua sistem mulai tidak sejalan.</li>
+          <li>Pada Kombinasi, kategori <b>Waspada</b> muncul bila fase ADMD memburuk sementara posisi masih di-hold. Itu tanda dua sistem mulai tidak sejalan, tetapi pengujian historis belum menunjukkan bahwa kategori ini diikuti kinerja yang lebih buruk.</li>
         </ul>
 
         <h3>Keluar</h3>
@@ -203,7 +259,7 @@ export default function Panduan() {
             <tr><td className="wrap">Cross MA: posisi baru di <b>Sedang di-hold</b>, Kombinasi: <b>Selaras kuat</b></td><td className="wrap">Aturan masuk terpenuhi dan fase mendukung</td><td className="wrap">Kandidat masuk. Cek panel detail, ruang ke resistance, dan likuiditas.</td></tr>
             <tr><td className="wrap">Sedang di-hold, <b>Tren masih utuh</b></td><td className="wrap">Belum ada syarat keluar</td><td className="wrap">Tetap hold sesuai aturan.</td></tr>
             <tr><td className="wrap">Peringatan: MA{C.maFast} di bawah MA{C.maSlow}, atau MACD dead cross</td><td className="wrap">Satu dari dua syarat keluar sudah terjadi</td><td className="wrap">Tinjau ulang dan siapkan rencana keluar.</td></tr>
-            <tr><td className="wrap">Kombinasi: <b>Waspada</b> (fase Distribusi atau Mark Down)</td><td className="wrap">Swing dan ADMD tidak searah</td><td className="wrap">Tinjau ulang posisi. Ini sinyal peringatan dini di luar aturan keluar resmi.</td></tr>
+            <tr><td className="wrap">Kombinasi: <b>Waspada</b> (fase Distribusi atau Mark Down)</td><td className="wrap">Swing dan ADMD tidak searah</td><td className="wrap">Tinjau ulang posisi. Ini penanda ketidaksejalanan indikator, belum terbukti sebagai peringatan yang akurat.</td></tr>
             <tr><td className="wrap">Posisi pindah ke <b>Tertutup</b></td><td className="wrap">Kedua syarat keluar terpenuhi</td><td className="wrap">Menurut aturan, saatnya keluar.</td></tr>
           </tbody>
         </table></div>
@@ -247,7 +303,7 @@ export default function Panduan() {
       <section id="batasan" className="guide-sec">
         <h2>Batasan</h2>
         <ul>
-          <li><b>ADMD dan Kombinasi belum teruji.</b> Belum ada backtest yang membuktikan bahwa sinyal ADMD atau kategori Kombinasi lebih sering benar daripada saham biasa.</li>
+          <li><b>ADMD dan Kombinasi sudah diuji, tanpa bukti keunggulan.</b> Tidak ada sinyal yang terbukti mengungguli rata-rata saham LQ45 (lihat Hasil uji historis). Skor tidak membedakan hasil, dan Distribusi, Mark Down, serta Waspada tidak diikuti kinerja yang lebih buruk.</li>
           <li><b>Cross MA sudah diuji, dan hasilnya negatif.</b> Pada 64 variasi pengaturan, tidak ada yang menghasilkan rata-rata per posisi positif setelah biaya (lihat bagian Cross MA). Hasil historis tidak menjamin hasil ke depan.</li>
           <li><b>Cakupan terbatas.</b> Hanya 45 saham LQ45 yang disaring, memakai daftar anggota yang berlaku sekarang.</li>
           <li><b>Kualitas data.</b> Data dari Yahoo Finance bisa terlambat atau keliru, dan tidak menandai suspensi atau aksi korporasi.</li>
