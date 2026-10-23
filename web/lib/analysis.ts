@@ -96,3 +96,15 @@ export function summarize(items: CheckItem[]) {
   const scored = items.filter((i) => i.ok !== null);
   return { passed: scored.filter((i) => i.ok).length, total: scored.length };
 }
+
+/** Rata-rata bergerak sederhana: null sampai tersedia n data. Panjang keluaran = panjang masukan. */
+export function movingAverage(values: number[], n: number): (number | null)[] {
+  const out: (number | null)[] = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= n) sum -= values[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
+}

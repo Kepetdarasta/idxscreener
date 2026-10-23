@@ -1,4 +1,4 @@
-export type PricePoint = { d: string; close: number };
+export type PricePoint = { d: string; close: number; ma5?: number | null; ma20?: number | null };
 export type PhaseBand = { phase: string; from: string; to: string };
 export type TradeSetup = { entry: number; stop: number; target: number; rr: number; date: string };
 export type Levels = { support: number; resistance: number };

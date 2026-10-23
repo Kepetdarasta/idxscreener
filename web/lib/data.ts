@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { Bar, Series, checklist, levels } from "./analysis";
+import { Bar, Series, checklist, levels, movingAverage } from "./analysis";
 import type { PhaseBand, PhaseRow, PricePoint, StockDetailData, StockRow, TradeSetup } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -113,7 +113,11 @@ export async function getStockDetail(codeRaw: string): Promise<StockDetailData |
       ? { entry: sig.entry as number, stop: sig.stop as number, target: sig.target as number, rr: sig.rr as number, date: sig.d as string }
       : null;
 
-  const prices: PricePoint[] = bars.slice(-120).map((b) => ({ d: b.d, close: b.c }));
+  const closes = bars.map((b) => b.c);
+  const ma5 = movingAverage(closes, 5), ma20 = movingAverage(closes, 20);
+  const r2 = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
+  const off = Math.max(0, bars.length - 120);
+  const prices: PricePoint[] = bars.slice(-120).map((b, k) => ({ d: b.d, close: b.c, ma5: r2(ma5[off + k]), ma20: r2(ma20[off + k]) }));
   const ph = rows(phases);
 
   return {

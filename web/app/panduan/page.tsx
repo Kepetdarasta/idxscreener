@@ -292,6 +292,7 @@ export default function Panduan() {
             <tr><td><b>Hari ini</b></td><td className="wrap">Perubahan harga penutupan terakhir dibanding penutupan sebelumnya.</td></tr>
             <tr><td><b>Terdalam</b></td><td className="wrap">Penurunan terdalam dari harga masuk selama posisi swing dipegang.</td></tr>
             <tr><td><b>Support dan Resistance 20 hari</b></td><td className="wrap">Harga terendah dan tertinggi 20 hari bursa terakhir. Ini ukuran sederhana, bukan analisis level yang mendalam.</td></tr>
+            <tr><td><b>MA5 dan MA20</b></td><td className="wrap">Rata-rata penutupan 5 dan 20 hari bursa. Opsional di grafik lewat tombol di atasnya, dan pilihan Anda diingat di browser. MA20 baru muncul setelah ada 20 hari data harga untuk saham itu.</td></tr>
             <tr><td><b>Checklist teknikal</b></td><td className="wrap">Tujuh pemeriksaan sederhana (higher low, higher high, volume saat naik, harga di atas MA20, basis konsolidasi, kekuatan relatif terhadap IHSG, dan RR). Berguna sebagai pengingat, bukan metodologi baku.</td></tr>
             <tr><td><b>Heatmap sektor</b></td><td className="wrap">Perubahan harga satu hari per saham, dikelompokkan per sektor. Rata-rata sektor dihitung dengan bobot sama, bukan berdasarkan kapitalisasi pasar.</td></tr>
             <tr><td><b>Watchlist</b></td><td className="wrap">Tersimpan di browser Anda saja, tanpa login. Tidak ikut berpindah ke perangkat atau browser lain.</td></tr>

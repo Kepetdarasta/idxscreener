@@ -114,3 +114,7 @@ main.guide { max-width:900px; }
 .guide td.wrap { white-space:normal; min-width:240px; line-height:1.5; }
 .callout { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:6px; padding:2px 16px; margin:16px 0; }
 .callout.warn { border-left-color:#e8c15c; }
+
+/* grafik: tombol garis opsional */
+.chart-tools { display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:.82rem; }
+.chart-tools .chip { padding:3px 10px; font-size:.8rem; }
