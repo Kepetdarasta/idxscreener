@@ -473,9 +473,9 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
     -------
     True jika berhasil, False jika ada error kritis
     """
-    from src.data_quality.ohlcv import jakarta_today, jakarta_now_naive
+    from src.data_quality.ohlcv import jakarta_today, utc_now_naive
     trade_date = trade_date or jakarta_today()
-    started_at = jakarta_now_naive()
+    started_at = utc_now_naive()
 
     # Skip weekend
     if trade_date.weekday() >= 5:
