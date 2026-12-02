@@ -1,0 +1,74 @@
+import unittest
+from datetime import date
+from unittest.mock import patch
+
+from etl_swing import save_swing_trades
+
+
+class FakeCursor:
+    def __init__(self):
+        self.executed = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def execute(self, sql, params=None):
+        self.executed.append((sql, params))
+
+
+class FakeConnection:
+    def __init__(self):
+        self.cur = FakeCursor()
+        self.commits = 0
+
+    def cursor(self):
+        return self.cur
+
+    def commit(self):
+        self.commits += 1
+
+
+class TestSwingTradeSnapshot(unittest.TestCase):
+    def test_deletes_only_successfully_processed_tickers(self):
+        conn = FakeConnection()
+        with patch("etl_swing.execute_values") as insert:
+            count = save_swing_trades(conn, [], date(2026, 12, 1), ["BBCA", "TLKM"])
+
+        self.assertEqual(count, 0)
+        self.assertEqual(
+            conn.cur.executed,
+            [("DELETE FROM swing_trades WHERE stock_code = ANY(%s)", (["BBCA", "TLKM"],))],
+        )
+        insert.assert_not_called()
+        self.assertEqual(conn.commits, 1)
+
+    def test_empty_coverage_preserves_entire_snapshot(self):
+        conn = FakeConnection()
+        with patch("etl_swing.execute_values") as insert:
+            count = save_swing_trades(conn, [], date(2026, 12, 1), [])
+
+        self.assertEqual(count, 0)
+        self.assertEqual(conn.cur.executed, [])
+        insert.assert_not_called()
+        self.assertEqual(conn.commits, 0)
+
+    def test_rejects_rows_for_unprocessed_tickers(self):
+        conn = FakeConnection()
+        row = {
+            "ticker": "BBCA", "status": "open", "entry_date": None,
+            "entry_price": None, "exit_date": None, "exit_price": None,
+            "last_date": None, "last_price": None, "return_pct": None,
+            "days_held": 0, "worst_pct": None, "warning": None,
+            "ma_cross_date": None, "macd_cross_date": None,
+        }
+        with self.assertRaisesRegex(ValueError, "unprocessed tickers"):
+            save_swing_trades(conn, [row], date(2026, 12, 1), ["TLKM"])
+        self.assertEqual(conn.cur.executed, [])
+        self.assertEqual(conn.commits, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
