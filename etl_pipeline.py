@@ -119,90 +119,92 @@ def sync_stocks(conn, tickers: list[str]) -> None:
 # STEP 2 — FETCH & SIMPAN OHLCV
 # =============================================================================
 
-def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> int:
-    """
-    Fetch OHLCV dari yfinance untuk trade_date, simpan ke daily_ohlcv.
-    Return jumlah baris yang berhasil disimpan.
-    """
-    logger.info(f"[2/4] Fetch OHLCV — {trade_date}")
+def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[int, int, list[str]]:
+    """Fetch validated Yahoo Finance OHLCV. Volume is shares; value is an estimate."""
+    from src.data_quality.ohlcv import estimate_traded_value, validate_ohlcv
 
+    logger.info(f"[2/4] Fetch OHLCV — {trade_date}")
     try:
         import yfinance as yf
     except ImportError:
         logger.error("yfinance belum terinstall: pip install yfinance")
-        return 0
+        return 0, len(tickers), []
 
-    # yfinance butuh range start..end+1 untuk data satu hari
-    start = trade_date
-    end   = trade_date + timedelta(days=1)
-
+    rows, rejected, saved_tickers = [], 0, []
     tickers_yf = [f"{t}.JK" for t in tickers]
-    logger.info(f"       Download {len(tickers_yf)} ticker dari yfinance...")
-
-    try:
-        raw = yf.download(
-            tickers_yf,
-            start=start,
-            end=end,
-            auto_adjust=True,
-            progress=False,
-            group_by="ticker",
-        )
-    except Exception as e:
-        logger.error(f"       yfinance error: {e}")
-        return 0
-
-    if raw.empty:
-        logger.warning(f"       Tidak ada data OHLCV untuk {trade_date} (hari libur/weekend?)")
-        return 0
-
-    rows = []
-    for ticker in tickers:
-        ticker_yf = f"{ticker}.JK"
+    for offset in range(0, len(tickers_yf), 20):
+        batch = tickers_yf[offset:offset + 20]
         try:
-            if len(tickers) == 1:
-                df_t = raw
-            else:
-                df_t = raw[ticker_yf] if ticker_yf in raw.columns.get_level_values(0) else pd.DataFrame()
+            raw = yf.download(
+                batch, start=trade_date, end=trade_date + timedelta(days=1),
+                auto_adjust=False, progress=False, group_by="ticker", threads=False,
+            )
+        except Exception as exc:
+            logger.error("yfinance batch %s failed: %s", batch, exc)
+            rejected += len(batch)
+            continue
+        if raw is None or raw.empty:
+            rejected += len(batch)
+            continue
 
-            if df_t.empty:
-                continue
-
-            row = df_t.iloc[0]
-            rows.append((
-                ticker.upper(),
-                trade_date,
-                float(row.get("Open",   0) or 0),
-                float(row.get("High",   0) or 0),
-                float(row.get("Low",    0) or 0),
-                float(row.get("Close",  0) or 0),
-                int(row.get("Volume",   0) or 0),
-                0,   # value — tidak tersedia di yfinance, isi 0
-                0,   # frequency — tidak tersedia di yfinance, isi 0
-            ))
-        except Exception as e:
-            logger.warning(f"       {ticker}: skip — {e}")
+        for ticker_yf in batch:
+            ticker = ticker_yf.removesuffix(".JK").upper()
+            try:
+                if len(batch) == 1:
+                    df_t = raw
+                elif isinstance(raw.columns, pd.MultiIndex) and ticker_yf in raw.columns.get_level_values(0):
+                    df_t = raw[ticker_yf]
+                else:
+                    rejected += 1
+                    continue
+                day_rows = df_t.loc[df_t.index.date == trade_date] if not df_t.empty else pd.DataFrame()
+                if day_rows.empty:
+                    rejected += 1
+                    continue
+                row = day_rows.iloc[-1]
+                vals = [row.get(k) for k in ("Open", "High", "Low", "Close", "Volume")]
+                valid, reason = validate_ohlcv(*vals)
+                if not valid:
+                    rejected += 1
+                    logger.warning("%s rejected (%s)", ticker, reason)
+                    continue
+                op, hi, lo, close, volume = vals
+                close, volume = float(close), int(volume)
+                rows.append((
+                    ticker, trade_date, float(op), float(hi), float(lo), close,
+                    volume, estimate_traded_value(close, volume), 0,
+                    "shares", "yfinance_close_x_volume_estimate", "yahoo_finance",
+                    datetime.utcnow(),
+                ))
+                saved_tickers.append(ticker)
+            except Exception as exc:
+                rejected += 1
+                logger.warning("%s skipped: %s", ticker, exc)
 
     if not rows:
-        logger.warning("       Tidak ada baris OHLCV valid.")
-        return 0
-
-    with conn.cursor() as cur:
-        execute_values(cur, """
-            INSERT INTO daily_ohlcv
-                (stock_code, trade_date, open_price, high_price, low_price,
-                 close_price, volume, value, frequency)
-            VALUES %s
-            ON CONFLICT (stock_code, trade_date) DO UPDATE SET
-                open_price  = EXCLUDED.open_price,
-                high_price  = EXCLUDED.high_price,
-                low_price   = EXCLUDED.low_price,
-                close_price = EXCLUDED.close_price,
-                volume      = EXCLUDED.volume
-        """, rows)
-    conn.commit()
-    logger.info(f"       OHLCV tersimpan: {len(rows)} saham")
-    return len(rows)
+        logger.warning("Tidak ada baris OHLCV valid untuk %s", trade_date)
+        return 0, rejected, []
+    try:
+        with conn.cursor() as cur:
+            execute_values(cur, """
+                INSERT INTO daily_ohlcv
+                    (stock_code, trade_date, open_price, high_price, low_price,
+                     close_price, volume, value, frequency, volume_unit,
+                     value_source, source_name, ingested_at)
+                VALUES %s
+                ON CONFLICT (stock_code, trade_date) DO UPDATE SET
+                    open_price = EXCLUDED.open_price, high_price = EXCLUDED.high_price,
+                    low_price = EXCLUDED.low_price, close_price = EXCLUDED.close_price,
+                    volume = EXCLUDED.volume, value = EXCLUDED.value,
+                    volume_unit = EXCLUDED.volume_unit, value_source = EXCLUDED.value_source,
+                    source_name = EXCLUDED.source_name, ingested_at = EXCLUDED.ingested_at
+            """, rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    logger.info("OHLCV tersimpan: %s; ditolak/tidak tersedia: %s", len(rows), rejected)
+    return len(rows), rejected, saved_tickers
 
 def fetch_and_save_index(conn, code: str = "IHSG", symbol: str = "^JKSE", period: str = "6mo") -> int:
     """Simpan penutupan harian IHSG ke market_index. Tidak kritis: gagal -> peringatan saja."""
@@ -465,8 +467,9 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
     -------
     True jika berhasil, False jika ada error kritis
     """
-    trade_date = trade_date or date.today()
-    started_at = datetime.now()
+    from src.data_quality.ohlcv import jakarta_today, jakarta_now_naive
+    trade_date = trade_date or jakarta_today()
+    started_at = jakarta_now_naive()
 
     # Skip weekend
     if trade_date.weekday() >= 5:
@@ -494,7 +497,7 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         sync_stocks(conn, tickers)
 
         # Step 2 — OHLCV
-        n_ohlcv = fetch_and_save_ohlcv(conn, tickers, trade_date)
+        n_ohlcv, n_rejected, valid_tickers = fetch_and_save_ohlcv(conn, tickers, trade_date)
         fetch_and_save_index(conn)  # IHSG (tidak kritis)
         if n_ohlcv == 0:
             # Libur bursa (atau yfinance gagal): jangan lanjut, kalau tidak sinyal data lama
@@ -502,13 +505,13 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
             logger.warning(f"OHLCV kosong untuk {trade_date} — step 3-4 di-skip")
             log_etl_run(
                 conn, trade_date, "full_pipeline", "partial", total=len(tickers),
-                error="OHLCV kosong (libur bursa atau yfinance gagal) — step 3-4 di-skip",
+                failed=len(tickers), error="OHLCV kosong (libur bursa atau yfinance gagal) — step 3-4 di-skip",
                 started_at=started_at,
             )
-            return True
+            return False
 
-        # Step 3 — Screener
-        df_result = run_screener_and_save(conn, tickers, trade_date)
+        # Step 3 — Screen only symbols with a validated bar for this date.
+        df_result = run_screener_and_save(conn, valid_tickers, trade_date)
 
         # Step 4 — Phase history
         update_phase_history(conn, df_result, trade_date)
@@ -516,13 +519,14 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         # Log sukses
         log_etl_run(
             conn, trade_date, "full_pipeline", "success",
-            total=len(tickers), success=len(df_result),
+            total=len(tickers), success=n_ohlcv, failed=max(n_rejected, len(tickers) - n_ohlcv),
+            error=(f"{n_rejected} ticker tidak memiliki OHLCV valid" if n_rejected else None),
             started_at=started_at
         )
 
         logger.info("=" * 60)
         logger.info(f"ETL PIPELINE SELESAI — {trade_date}")
-        logger.info(f"  OHLCV   : {n_ohlcv} saham")
+        logger.info(f"  OHLCV   : {n_ohlcv} saham; rejected/unavailable: {n_rejected}")
         logger.info(f"  Sinyal  : {len(df_result)} saham")
         logger.info("=" * 60)
         return True
@@ -568,13 +572,15 @@ if __name__ == "__main__":
 
     if args.backfill > 0:
         # Mode backfill: proses beberapa hari sekaligus
-        today = date.today()
+        from src.data_quality.ohlcv import jakarta_today
+        today = jakarta_today()
         for i in range(args.backfill, -1, -1):
             d = today - timedelta(days=i)
             if d.weekday() < 5:  # skip weekend
                 run_pipeline(trade_date=d)
     else:
         # Mode normal: proses satu hari
-        target = date.fromisoformat(args.date) if args.date else date.today()
+        from src.data_quality.ohlcv import jakarta_today
+        target = date.fromisoformat(args.date) if args.date else jakarta_today()
         success = run_pipeline(trade_date=target)
         sys.exit(0 if success else 1)
