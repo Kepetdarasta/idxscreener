@@ -119,13 +119,22 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
         sync_stocks(conn, tickers)   # jaga FK stock_code kalau swing dijalankan lebih dulu
 
         ohlcv = load_history(tickers, as_of_date=trade_date)
+        available_count = min(len(ohlcv), len(tickers))
+        missing_count = max(0, len(tickers) - available_count)
         if not ohlcv:
             logger.warning(f"Tidak ada bar {trade_date} (libur bursa atau yfinance gagal) — skip")
-            log_etl_run(conn, trade_date, PROCESS_NAME, "partial", total=len(tickers),
-                        error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
-                        started_at=started_at)
+            log_etl_run(
+                conn, trade_date, PROCESS_NAME, "partial",
+                total=len(tickers), success=0, failed=len(tickers),
+                error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
+                started_at=started_at,
+            )
             return True
 
+        logger.info(
+            "Cakupan OHLCV swing: %s/%s saham tersedia; %s tidak tersedia",
+            available_count, len(tickers), missing_count,
+        )
         df = run_swing(tickers, as_of_date=trade_date, ohlcv=ohlcv)
         n = save_swing_signals(conn, df, trade_date)
 
@@ -137,9 +146,21 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
             conn.rollback()
             logger.warning(f"Tracker posisi swing dilewati: {e}")
 
-        log_etl_run(conn, trade_date, PROCESS_NAME, "success",
-                    total=len(ohlcv), success=n, started_at=started_at)
-        logger.info(f"ETL SWING SELESAI — {trade_date}: {n} sinyal dari {len(ohlcv)} saham")
+        log_status = "partial" if missing_count else "success"
+        log_error = (
+            f"{missing_count} ticker tidak memiliki histori OHLCV terbaru"
+            if missing_count else None
+        )
+        # stocks_success/stocks_failed mengukur cakupan data OHLCV, bukan jumlah sinyal.
+        log_etl_run(
+            conn, trade_date, PROCESS_NAME, log_status,
+            total=len(tickers), success=available_count, failed=missing_count,
+            error=log_error, started_at=started_at,
+        )
+        logger.info(
+            "ETL SWING SELESAI — %s: %s sinyal; OHLCV tersedia %s/%s saham",
+            trade_date, n, available_count, len(tickers),
+        )
         return True
 
     except Exception as e:
@@ -174,5 +195,5 @@ if __name__ == "__main__":
                 ok = run_swing_pipeline(trade_date=d) and ok
         sys.exit(0 if ok else 1)
     else:
-        target = date.fromisoformat(args.date) if args.date else date.today()
+        target = date.fromisoformat(args.date) if args.date else jakarta_today()
         sys.exit(0 if run_swing_pipeline(trade_date=target) else 1)
