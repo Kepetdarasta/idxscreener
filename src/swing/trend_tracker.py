@@ -115,9 +115,17 @@ def track_all(ohlcv: Dict[str, pd.DataFrame], return_processed: bool = False):
     )
     out: List[dict] = []
     processed: List[str] = []
+    min_bars = max(p["slow"], p["ms"] + p["msig"]) + 3
     for ticker, df in ohlcv.items():
         try:
-            res = track(df["Close"], **p)
+            close = df["Close"].dropna()
+            if len(close) < min_bars:
+                logger.warning(
+                    "Tracker %s: histori terlalu pendek (%s bar; minimal %s); snapshot lama dipertahankan",
+                    ticker, len(close), min_bars,
+                )
+                continue
+            res = track(close, **p)
         except Exception as e:
             logger.warning(f"Tracker {ticker}: dilewati — {e}")
             continue
