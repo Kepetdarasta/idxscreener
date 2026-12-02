@@ -109,3 +109,8 @@ market segmentation, coverage, licensing, and update schedule are confirmed.
 - Run ETL dry-run and validate row counts, dates, units, and provenance.
 - Verify dashboard read-only access and ETL writer permissions.
 - Apply to production only after explicit approval.
+
+
+## 7. Time conventions
+
+Trading dates are resolved in Asia/Jakarta. New ingestion/provenance timestamps use TIMESTAMPTZ in UTC. The existing `etl_log.started_at` and `finished_at` columns are legacy TIMESTAMP WITHOUT TIME ZONE; new ETL writes use UTC-naive wall-clock values to match the established database convention. Do not reinterpret historical timestamps or convert column types until the stored legacy convention has been independently confirmed.
