@@ -48,16 +48,25 @@ def save_swing_signals(
         )
         for _, r in df.iterrows()
     ]
+    processed = None if processed_tickers is None else sorted(
+        {str(t).upper() for t in processed_tickers}
+    )
+    if processed is not None:
+        row_tickers = {row[0] for row in rows}
+        unexpected = row_tickers.difference(processed)
+        if unexpected:
+            raise ValueError(
+                f"Signal rows contain unprocessed tickers: {sorted(unexpected)}"
+            )
+
     with conn.cursor() as cur:
-        if processed_tickers is None:
+        if processed is None:
             cur.execute("DELETE FROM swing_signals WHERE signal_date = %s", (trade_date,))
-        else:
-            processed = sorted({str(t).upper() for t in processed_tickers})
-            if processed:
-                cur.execute(
-                    "DELETE FROM swing_signals WHERE signal_date = %s AND stock_code = ANY(%s)",
-                    (trade_date, processed),
-                )
+        elif processed:
+            cur.execute(
+                "DELETE FROM swing_signals WHERE signal_date = %s AND stock_code = ANY(%s)",
+                (trade_date, processed),
+            )
         if rows:
             execute_values(cur, """
                 INSERT INTO swing_signals
