@@ -7,6 +7,7 @@ only and verifies the target database before any write.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from datetime import date
@@ -30,7 +31,7 @@ ALLOWLIST = [
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Controlled OHLCV write for five approved tickers on staging."
+        description="Controlled OHLCV write for twenty approved tickers on staging."
     )
     parser.add_argument("--date", required=True, help="Trading date YYYY-MM-DD")
     parser.add_argument(
@@ -196,7 +197,7 @@ def main() -> int:
                     saved + rejected,
                     saved,
                     rejected,
-                    __import__("json").dumps({
+                    json.dumps({
                         "requested_tickers": pending,
                         "saved_tickers": saved_tickers,
                         "skipped_existing": sorted(existing),
