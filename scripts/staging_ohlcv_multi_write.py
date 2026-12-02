@@ -19,7 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from etl_pipeline import fetch_and_save_ohlcv
+from etl_pipeline import fetch_and_save_ohlcv, sync_stocks
 
 ALLOWLIST = [
     "BBCA", "BBRI", "BMRI", "TLKM", "ASII",
@@ -108,6 +108,11 @@ def main() -> int:
                 (trade_date, pending),
             )
             quality_events_before = cur.fetchone()[0]
+
+        # The normal full pipeline creates/updates stocks master rows before
+        # OHLCV ingestion. This focused staging runner must preserve that FK
+        # prerequisite without running the rest of the pipeline.
+        sync_stocks(conn, pending)
 
         saved, rejected, saved_tickers = fetch_and_save_ohlcv(
             conn, pending, trade_date
