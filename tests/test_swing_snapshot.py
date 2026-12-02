@@ -2,6 +2,10 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
+import pandas as pd
+
+from src.swing.trend_tracker import track_all
+
 from etl_swing import save_swing_trades
 
 
@@ -54,6 +58,22 @@ class TestSwingTradeSnapshot(unittest.TestCase):
         self.assertEqual(conn.cur.executed, [])
         insert.assert_not_called()
         self.assertEqual(conn.commits, 0)
+
+
+    def test_short_history_is_not_marked_as_processed(self):
+        import config as cfg
+
+        min_bars = max(cfg.MA_CROSS_SLOW, cfg.MACD_SLOW + cfg.MACD_SIGNAL) + 3
+        short = pd.DataFrame({"Close": [100.0] * (min_bars - 1)})
+        sufficient = pd.DataFrame({"Close": [100.0] * min_bars})
+        with patch("src.swing.trend_tracker.track", return_value={"closed": [], "current": None}) as tracker:
+            rows, processed = track_all(
+                {"BBCA": short, "TLKM": sufficient}, return_processed=True
+            )
+
+        self.assertEqual(rows, [])
+        self.assertEqual(processed, ["TLKM"])
+        tracker.assert_called_once()
 
     def test_rejects_rows_for_unprocessed_tickers(self):
         conn = FakeConnection()
