@@ -106,6 +106,55 @@ class TestOHLCVQuality(unittest.TestCase):
         self.assertEqual(conn.commits, 0)
         self.assertEqual(conn.rollbacks, 1)
 
+
+    def test_yahoo_ingestion_stores_unavailable_frequency_as_null(self):
+        import etl_pipeline
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.commits = 0
+                self.rollbacks = 0
+
+            def cursor(self):
+                return Cursor()
+
+            def commit(self):
+                self.commits += 1
+
+            def rollback(self):
+                self.rollbacks += 1
+
+        trade_day = date(2026, 12, 1)
+        columns = pd.MultiIndex.from_tuples([
+            ("BBCA.JK", "Open"), ("BBCA.JK", "High"),
+            ("BBCA.JK", "Low"), ("BBCA.JK", "Close"),
+            ("BBCA.JK", "Volume"),
+        ])
+        raw = pd.DataFrame(
+            [[100, 110, 95, 105, 1000]],
+            index=pd.to_datetime([trade_day]),
+            columns=columns,
+        )
+        conn = Connection()
+
+        with patch.dict(sys.modules, {"yfinance": SimpleNamespace(download=lambda *a, **k: raw)}):
+            with patch("etl_pipeline.execute_values") as insert:
+                saved, rejected, tickers = etl_pipeline.fetch_and_save_ohlcv(
+                    conn, ["BBCA"], trade_day
+                )
+
+        self.assertEqual((saved, rejected, tickers), (1, 0, ["BBCA"]))
+        self.assertIsNone(insert.call_args.args[2][0][8])
+        self.assertEqual(conn.commits, 1)
+        self.assertEqual(conn.rollbacks, 0)
+
     def test_reject_invalid_estimate_inputs(self):
         with self.assertRaises(ValueError):
             estimate_traded_value(0, 100)
