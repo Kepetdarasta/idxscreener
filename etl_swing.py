@@ -74,17 +74,32 @@ def _py(v):
     return v.item() if hasattr(v, "item") else v
 
 
-def save_swing_trades(conn, rows: list, as_of: date) -> int:
-    """Hitung-ulang-penuh: ganti seluruh isi swing_trades dalam satu transaksi."""
+def save_swing_trades(
+    conn, rows: list, as_of: date, processed_tickers: list[str]
+) -> int:
+    """Perbarui snapshot hanya untuk ticker yang berhasil dievaluasi.
+
+    Posisi ticker yang gagal di-fetch atau gagal dihitung tetap dipertahankan.
+    Daftar kosong berarti tidak ada ticker yang aman diperbarui.
+    """
+    processed = sorted({str(t).upper() for t in processed_tickers})
+    if not processed:
+        logger.warning("Tracker tidak berhasil mengevaluasi ticker apa pun; snapshot swing_trades dipertahankan.")
+        return 0
+
     cols = ("ticker", "status", "entry_date", "entry_price", "exit_date", "exit_price",
             "last_date", "last_price", "return_pct", "days_held", "worst_pct", "warning",
             "ma_cross_date", "macd_cross_date")
     tuples = [tuple(_py(r[c]) for c in cols) + (as_of,) for r in rows]
+    row_tickers = {str(r["ticker"]).upper() for r in rows}
+    unexpected = row_tickers.difference(processed)
+    if unexpected:
+        raise ValueError(f"Tracker rows contain unprocessed tickers: {sorted(unexpected)}")
+
     with conn.cursor() as cur:
-        if not tuples:
-            logger.warning("Tracker menghasilkan 0 posisi; snapshot swing_trades lama dipertahankan untuk mencegah penghapusan massal akibat input kosong.")
-            return 0
-        cur.execute("DELETE FROM swing_trades")
+        # Empty results are valid for successfully processed symbols: remove their
+        # stale positions, but never touch symbols missing from this run.
+        cur.execute("DELETE FROM swing_trades WHERE stock_code = ANY(%s)", (processed,))
         if tuples:
             execute_values(cur, """
                 INSERT INTO swing_trades
@@ -109,7 +124,8 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
     if not ohlcv:
         logger.warning("Tracker posisi: tidak ada data harga — tabel swing_trades dibiarkan apa adanya")
         return 0
-    return save_swing_trades(conn, track_all(ohlcv), trade_date)
+    rows, processed = track_all(ohlcv, return_processed=True)
+    return save_swing_trades(conn, rows, trade_date, processed)
 
 
 def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
