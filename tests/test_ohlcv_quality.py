@@ -1,6 +1,8 @@
 import unittest
 
 from src.data_quality.ohlcv import estimate_traded_value, validate_ohlcv
+from etl_pipeline import _save_ohlcv_quality_events
+from unittest.mock import patch
 
 
 class TestOHLCVQuality(unittest.TestCase):
@@ -19,6 +21,35 @@ class TestOHLCVQuality(unittest.TestCase):
 
     def test_estimated_value_uses_shares(self):
         self.assertEqual(estimate_traded_value(1000, 100), 100000)
+
+
+    def test_quality_events_are_persisted(self):
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.commits = 0
+
+            def cursor(self):
+                return Cursor()
+
+            def commit(self):
+                self.commits += 1
+
+        conn = Connection()
+        event = ("daily_ohlcv", "BBCA", None, "yahoo_finance",
+                 "warning", "no_bar_for_trade_date", "{}")
+        with patch("etl_pipeline.execute_values") as insert:
+            _save_ohlcv_quality_events(conn, [event])
+
+        insert.assert_called_once()
+        self.assertEqual(insert.call_args.args[1], [event])
+        self.assertEqual(conn.commits, 1)
 
     def test_reject_invalid_estimate_inputs(self):
         with self.assertRaises(ValueError):
