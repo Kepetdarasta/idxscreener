@@ -18,6 +18,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from etl_pipeline import get_conn, log_etl_run, sync_stocks
+from src.data_quality.ohlcv import jakarta_today, jakarta_now_naive
 
 logger = logging.getLogger(__name__)
 PROCESS_NAME = "swing_signals"
@@ -63,6 +64,9 @@ def save_swing_trades(conn, rows: list, as_of: date) -> int:
             "ma_cross_date", "macd_cross_date")
     tuples = [tuple(_py(r[c]) for c in cols) + (as_of,) for r in rows]
     with conn.cursor() as cur:
+        if not tuples:
+            logger.warning("Tracker menghasilkan 0 posisi; snapshot swing_trades lama dipertahankan untuk mencegah penghapusan massal akibat input kosong.")
+            return 0
         cur.execute("DELETE FROM swing_trades")
         if tuples:
             execute_values(cur, """
@@ -94,8 +98,8 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
 def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
     from src.swing.swing_screener import load_history, run_swing
 
-    trade_date = trade_date or date.today()
-    started_at = datetime.now()
+    trade_date = trade_date or jakarta_today()
+    started_at = jakarta_now_naive()
 
     if trade_date.weekday() >= 5:
         logger.info(f"Skip {trade_date} — weekend")
@@ -162,7 +166,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.backfill > 0:
-        today = date.today()
+        today = jakarta_today()
         ok = True
         for i in range(args.backfill, -1, -1):
             d = today - timedelta(days=i)
