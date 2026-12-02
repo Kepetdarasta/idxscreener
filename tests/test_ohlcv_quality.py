@@ -49,7 +49,7 @@ class TestOHLCVQuality(unittest.TestCase):
 
         insert.assert_called_once()
         self.assertEqual(insert.call_args.args[2], [event])
-        self.assertEqual(conn.commits, 1)
+        self.assertEqual(conn.commits, 0)  # transaction owner commits after all related writes
 
     def test_reject_invalid_estimate_inputs(self):
         with self.assertRaises(ValueError):
