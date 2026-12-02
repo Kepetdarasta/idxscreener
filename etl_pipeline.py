@@ -222,7 +222,7 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                 close, volume = float(close), int(volume)
                 rows.append((
                     ticker, trade_date, float(op), float(hi), float(lo), close,
-                    volume, estimate_traded_value(close, volume), 0,
+                    volume, estimate_traded_value(close, volume), None,
                     "shares", "yfinance_close_x_volume_estimate", "yahoo_finance",
                     datetime.now(timezone.utc),
                 ))
