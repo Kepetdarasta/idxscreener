@@ -1,4 +1,9 @@
 import unittest
+import sys
+from datetime import date
+from types import SimpleNamespace
+
+import pandas as pd
 
 from src.data_quality.ohlcv import estimate_traded_value, validate_ohlcv
 from etl_pipeline import _save_ohlcv_quality_events
@@ -50,6 +55,56 @@ class TestOHLCVQuality(unittest.TestCase):
         insert.assert_called_once()
         self.assertEqual(insert.call_args.args[2], [event])
         self.assertEqual(conn.commits, 0)  # transaction owner commits after all related writes
+
+
+    def test_ohlcv_and_quality_events_share_one_transaction(self):
+        import etl_pipeline
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.commits = 0
+                self.rollbacks = 0
+
+            def cursor(self):
+                return Cursor()
+
+            def commit(self):
+                self.commits += 1
+
+            def rollback(self):
+                self.rollbacks += 1
+
+        trade_day = date(2026, 12, 1)
+        columns = pd.MultiIndex.from_tuples([
+            ("BBCA.JK", "Open"), ("BBCA.JK", "High"),
+            ("BBCA.JK", "Low"), ("BBCA.JK", "Close"),
+            ("BBCA.JK", "Volume"),
+        ])
+        raw = pd.DataFrame(
+            [[100, 110, 95, 105, 1000]],
+            index=pd.to_datetime([trade_day]),
+            columns=columns,
+        )
+        conn = Connection()
+
+        with patch.dict(sys.modules, {"yfinance": SimpleNamespace(download=lambda *a, **k: raw)}):
+            with patch("etl_pipeline.execute_values") as ohlcv_insert:
+                with patch("psycopg2.extras.execute_values", side_effect=RuntimeError("quality log failed")):
+                    with self.assertRaisesRegex(RuntimeError, "quality log failed"):
+                        etl_pipeline.fetch_and_save_ohlcv(
+                            conn, ["BBCA", "TLKM"], trade_day
+                        )
+
+        ohlcv_insert.assert_called_once()
+        self.assertEqual(conn.commits, 0)
+        self.assertEqual(conn.rollbacks, 1)
 
     def test_reject_invalid_estimate_inputs(self):
         with self.assertRaises(ValueError):
