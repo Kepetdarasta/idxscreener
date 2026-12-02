@@ -36,6 +36,21 @@ class FakeConnection:
 
 
 class TestSwingTradeSnapshot(unittest.TestCase):
+
+    def test_signal_save_rejects_rows_for_unprocessed_tickers(self):
+        from etl_swing import save_swing_signals
+
+        conn = FakeConnection()
+        frame = pd.DataFrame([{
+            "ticker": "BBCA", "signal": "buy", "direction": "long",
+            "close": 100.0, "strength": 1.0, "note": "",
+            "stop_price": None, "target_price": None,
+        }])
+        with self.assertRaisesRegex(ValueError, "unprocessed tickers"):
+            save_swing_signals(conn, frame, date(2026, 12, 1), ["TLKM"])
+        self.assertEqual(conn.cur.executed, [])
+        self.assertEqual(conn.commits, 0)
+
     def test_deletes_only_successfully_processed_tickers(self):
         conn = FakeConnection()
         with patch("etl_swing.execute_values") as insert:
