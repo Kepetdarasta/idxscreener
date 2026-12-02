@@ -150,10 +150,16 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
         for ticker_yf in batch:
             ticker = ticker_yf.removesuffix(".JK").upper()
             try:
-                if len(batch) == 1:
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if ticker_yf in raw.columns.get_level_values(0):
+                        df_t = raw[ticker_yf]
+                    elif len(batch) == 1 and "Open" in raw.columns.get_level_values(-1):
+                        df_t = raw.xs(raw.columns.get_level_values(0)[0], axis=1, level=0)
+                    else:
+                        rejected += 1
+                        continue
+                elif len(batch) == 1:
                     df_t = raw
-                elif isinstance(raw.columns, pd.MultiIndex) and ticker_yf in raw.columns.get_level_values(0):
-                    df_t = raw[ticker_yf]
                 else:
                     rejected += 1
                     continue
@@ -498,6 +504,19 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
 
         # Step 2 — OHLCV
         n_ohlcv, n_rejected, valid_tickers = fetch_and_save_ohlcv(conn, tickers, trade_date)
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO data_source_log
+                    (process_name, source_name, requested_for, status,
+                     records_received, records_saved, records_rejected, details)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+            """, (
+                "daily_ohlcv", "yahoo_finance", trade_date,
+                "success" if n_ohlcv and not n_rejected else ("partial" if n_ohlcv else "failed"),
+                n_ohlcv + n_rejected, n_ohlcv, n_rejected,
+                __import__("json").dumps({"volume_unit": "shares", "value_is_estimate": True}),
+            ))
+        conn.commit()
         fetch_and_save_index(conn)  # IHSG (tidak kritis)
         if n_ohlcv == 0:
             # Libur bursa (atau yfinance gagal): jangan lanjut, kalau tidak sinyal data lama
@@ -518,7 +537,7 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
 
         # Log sukses
         log_etl_run(
-            conn, trade_date, "full_pipeline", "success",
+            conn, trade_date, "full_pipeline", "partial" if n_rejected else "success",
             total=len(tickers), success=n_ohlcv, failed=max(n_rejected, len(tickers) - n_ohlcv),
             error=(f"{n_rejected} ticker tidak memiliki OHLCV valid" if n_rejected else None),
             started_at=started_at
