@@ -119,6 +119,22 @@ def sync_stocks(conn, tickers: list[str]) -> None:
 # STEP 2 — FETCH & SIMPAN OHLCV
 # =============================================================================
 
+def _save_ohlcv_quality_events(conn, events: list[tuple]) -> None:
+    """Persist rejected/missing OHLCV observations for later diagnosis."""
+    if not events:
+        return
+    from psycopg2.extras import execute_values
+
+    with conn.cursor() as cur:
+        execute_values(cur, """
+            INSERT INTO data_quality_log
+                (table_name, stock_code, observation_date, source_name,
+                 severity, issue_code, details)
+            VALUES %s
+        """, events)
+    conn.commit()
+
+
 def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[int, int, list[str]]:
     """Fetch validated Yahoo Finance OHLCV. Volume is shares; value is an estimate."""
     from src.data_quality.ohlcv import estimate_traded_value, validate_ohlcv
@@ -130,7 +146,7 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
         logger.error("yfinance belum terinstall: pip install yfinance")
         return 0, len(tickers), []
 
-    rows, rejected, saved_tickers = [], 0, []
+    rows, rejected, saved_tickers, quality_events = [], 0, [], []
     tickers_yf = [f"{t}.JK" for t in tickers]
     for offset in range(0, len(tickers_yf), 20):
         batch = tickers_yf[offset:offset + 20]
@@ -142,9 +158,19 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
         except Exception as exc:
             logger.error("yfinance batch %s failed: %s", batch, exc)
             rejected += len(batch)
+            quality_events.extend(
+                ("daily_ohlcv", t.removesuffix(".JK").upper(), trade_date, "yahoo_finance",
+                 "error", "batch_fetch_failed", __import__("json").dumps({"error": str(exc)[:500]}))
+                for t in batch
+            )
             continue
         if raw is None or raw.empty:
             rejected += len(batch)
+            quality_events.extend(
+                ("daily_ohlcv", t.removesuffix(".JK").upper(), trade_date, "yahoo_finance",
+                 "warning", "empty_batch_response", __import__("json").dumps({"batch_size": len(batch)}))
+                for t in batch
+            )
             continue
 
         for ticker_yf in batch:
@@ -157,15 +183,28 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                         df_t = raw.xs(raw.columns.get_level_values(0)[0], axis=1, level=0)
                     else:
                         rejected += 1
+                        quality_events.append((
+                            "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                            "ticker_missing_from_batch_response",
+                            __import__("json").dumps({"batch": batch}),
+                        ))
                         continue
                 elif len(batch) == 1:
                     df_t = raw
                 else:
                     rejected += 1
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        "unexpected_batch_columns", __import__("json").dumps({"batch": batch}),
+                    ))
                     continue
                 day_rows = df_t.loc[df_t.index.date == trade_date] if not df_t.empty else pd.DataFrame()
                 if day_rows.empty:
                     rejected += 1
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        "no_bar_for_trade_date", __import__("json").dumps({"requested_date": str(trade_date)}),
+                    ))
                     continue
                 row = day_rows.iloc[-1]
                 vals = [row.get(k) for k in ("Open", "High", "Low", "Close", "Volume")]
@@ -173,6 +212,10 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                 if not valid:
                     rejected += 1
                     logger.warning("%s rejected (%s)", ticker, reason)
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        reason, __import__("json").dumps({"values": [str(v) for v in vals]}),
+                    ))
                     continue
                 op, hi, lo, close, volume = vals
                 close, volume = float(close), int(volume)
@@ -186,9 +229,14 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
             except Exception as exc:
                 rejected += 1
                 logger.warning("%s skipped: %s", ticker, exc)
+                quality_events.append((
+                    "daily_ohlcv", ticker, trade_date, "yahoo_finance", "error",
+                    "ticker_processing_error", __import__("json").dumps({"error": str(exc)[:500]}),
+                ))
 
     if not rows:
         logger.warning("Tidak ada baris OHLCV valid untuk %s", trade_date)
+        _save_ohlcv_quality_events(conn, quality_events)
         return 0, rejected, []
     try:
         with conn.cursor() as cur:
@@ -206,6 +254,7 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                     source_name = EXCLUDED.source_name, ingested_at = EXCLUDED.ingested_at
             """, rows)
         conn.commit()
+        _save_ohlcv_quality_events(conn, quality_events)
     except Exception:
         conn.rollback()
         raise
