@@ -18,7 +18,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from etl_pipeline import get_conn, log_etl_run, sync_stocks
-from src.data_quality.ohlcv import jakarta_today, jakarta_now_naive
+from src.data_quality.ohlcv import jakarta_today, utc_now_naive
 
 logger = logging.getLogger(__name__)
 PROCESS_NAME = "swing_signals"
@@ -99,7 +99,7 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
     from src.swing.swing_screener import load_history, run_swing
 
     trade_date = trade_date or jakarta_today()
-    started_at = jakarta_now_naive()
+    started_at = utc_now_naive()
 
     if trade_date.weekday() >= 5:
         logger.info(f"Skip {trade_date} — weekend")
