@@ -61,7 +61,9 @@ against production as a substitute for migrations.
 - `value`: for Yahoo Finance, close × volume estimate only; it is not official
   IDX traded value because it does not use each intraday transaction price.
 - `value_source`: identifies estimated vs official source.
-- `frequency`: unavailable from Yahoo Finance; do not fabricate a frequency.
+- `frequency`: transaction count when supplied by a source that actually measures it. Yahoo Finance does not provide this field; new Yahoo rows must store NULL, never a fabricated zero.
+- Staging preflight on 2026-12-02 confirmed `frequency INTEGER NOT NULL DEFAULT 0`; all 4,050 existing rows had frequency=0. Migration `004_frequency_nullable.sql` drops NOT NULL and the zero default so unavailable frequency can be represented honestly.
+- Migration 004 changes metadata only. It deliberately leaves the 4,050 historical zeros untouched; they are legacy/unverified and must not be treated as measured transaction counts. Historical correction requires a separately reviewed and approved data migration.
 - `source_name` and `ingested_at`: source and ingestion provenance.
 
 ### foreign_flow_daily
@@ -105,8 +107,9 @@ market segmentation, coverage, licensing, and update schedule are confirmed.
 
 - Export a fresh production backup.
 - Inspect PK/FK, unique constraints, indexes, nullability and row-level units.
-- Apply migration to a staging database first.
-- Run ETL dry-run and validate row counts, dates, units, and provenance.
+- Re-run the read-only preflight on staging and confirm `daily_ohlcv.frequency` is still INTEGER, NOT NULL, DEFAULT 0 before migration 004.
+- Apply migrations 003 and 004 to a staging database only; verify frequency becomes nullable with no default and no historical rows are rewritten.
+- Run ETL dry-run and validate that new Yahoo Finance rows have `frequency IS NULL`, while row counts, dates, units, and provenance remain correct.
 - Verify dashboard read-only access and ETL writer permissions.
 - Apply to production only after explicit approval.
 
