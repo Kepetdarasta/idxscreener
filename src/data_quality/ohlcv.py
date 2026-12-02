@@ -18,9 +18,13 @@ def jakarta_now() -> datetime:
     return datetime.now(JAKARTA_TZ)
 
 
-def jakarta_now_naive() -> datetime:
-    """Return Jakarta wall-clock time without tzinfo for legacy TIMESTAMP columns."""
-    return jakarta_now().replace(tzinfo=None)
+def utc_now_naive() -> datetime:
+    """Return UTC wall-clock time without tzinfo for legacy TIMESTAMP columns.
+
+    Use only while writing to legacy TIMESTAMP WITHOUT TIME ZONE columns whose
+    established convention is UTC. New timestamp columns should be TIMESTAMPTZ.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def jakarta_today():
