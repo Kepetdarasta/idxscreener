@@ -44,7 +44,7 @@ class TestOHLCVQuality(unittest.TestCase):
         conn = Connection()
         event = ("daily_ohlcv", "BBCA", None, "yahoo_finance",
                  "warning", "no_bar_for_trade_date", "{}")
-        with patch("etl_pipeline.execute_values") as insert:
+        with patch("psycopg2.extras.execute_values") as insert:
             _save_ohlcv_quality_events(conn, [event])
 
         insert.assert_called_once()
