@@ -107,19 +107,21 @@ def track(close: pd.Series, fast: int = 5, slow: int = 20, mf: int = 12, ms: int
     return {"closed": closed, "current": current}
 
 
-def track_all(ohlcv: Dict[str, pd.DataFrame]) -> List[dict]:
-    """Jalankan pelacak untuk semua ticker. Return daftar baris (satu per posisi) dengan kunci 'ticker'."""
+def track_all(ohlcv: Dict[str, pd.DataFrame], return_processed: bool = False):
+    """Lacak semua ticker; opsional kembalikan ticker yang berhasil dievaluasi."""
     p = dict(
         fast=cfg.MA_CROSS_FAST, slow=cfg.MA_CROSS_SLOW, mf=cfg.MACD_FAST, ms=cfg.MACD_SLOW,
         msig=cfg.MACD_SIGNAL, window=getattr(cfg, "SWING_CONFIRM_WINDOW", 10),
     )
     out: List[dict] = []
+    processed: List[str] = []
     for ticker, df in ohlcv.items():
         try:
             res = track(df["Close"], **p)
         except Exception as e:
             logger.warning(f"Tracker {ticker}: dilewati — {e}")
             continue
+        processed.append(str(ticker).upper())
         for r in res["closed"] + ([res["current"]] if res["current"] else []):
             out.append({"ticker": str(ticker).upper(), **r})
-    return out
+    return (out, processed) if return_processed else out
