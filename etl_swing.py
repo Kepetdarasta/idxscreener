@@ -29,8 +29,17 @@ def _num(v):
     return None if v is None or pd.isna(v) else float(v)
 
 
-def save_swing_signals(conn, df: pd.DataFrame, trade_date: date) -> int:
-    """Ganti seluruh sinyal swing pada trade_date (idempotent: re-run tidak menyisakan sinyal usang)."""
+def save_swing_signals(
+    conn,
+    df: pd.DataFrame,
+    trade_date: date,
+    processed_tickers: list[str] | None = None,
+) -> int:
+    """Replace signals only for symbols actually processed on trade_date.
+
+    When processed_tickers is supplied, incomplete source coverage must not
+    delete existing same-day signals for symbols whose OHLCV was unavailable.
+    """
     rows = [
         (
             str(r["ticker"]).upper(), trade_date, r["signal"], r["direction"],
@@ -40,7 +49,15 @@ def save_swing_signals(conn, df: pd.DataFrame, trade_date: date) -> int:
         for _, r in df.iterrows()
     ]
     with conn.cursor() as cur:
-        cur.execute("DELETE FROM swing_signals WHERE signal_date = %s", (trade_date,))
+        if processed_tickers is None:
+            cur.execute("DELETE FROM swing_signals WHERE signal_date = %s", (trade_date,))
+        else:
+            processed = sorted({str(t).upper() for t in processed_tickers})
+            if processed:
+                cur.execute(
+                    "DELETE FROM swing_signals WHERE signal_date = %s AND stock_code = ANY(%s)",
+                    (trade_date, processed),
+                )
         if rows:
             execute_values(cur, """
                 INSERT INTO swing_signals
@@ -136,7 +153,7 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
             available_count, len(tickers), missing_count,
         )
         df = run_swing(tickers, as_of_date=trade_date, ohlcv=ohlcv)
-        n = save_swing_signals(conn, df, trade_date)
+        n = save_swing_signals(conn, df, trade_date, processed_tickers=list(ohlcv.keys()))
 
         # Pelacak posisi (tahan sampai MA cross down + MACD dead cross) — kegagalan tidak membatalkan sinyal harian
         try:
