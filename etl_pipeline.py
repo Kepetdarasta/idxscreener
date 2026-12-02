@@ -18,7 +18,7 @@
 import logging
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -180,7 +180,7 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                     ticker, trade_date, float(op), float(hi), float(lo), close,
                     volume, estimate_traded_value(close, volume), 0,
                     "shares", "yfinance_close_x_volume_estimate", "yahoo_finance",
-                    datetime.utcnow(),
+                    datetime.now(timezone.utc),
                 ))
                 saved_tickers.append(ticker)
             except Exception as exc:
@@ -554,6 +554,7 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         logger.error(f"ETL PIPELINE ERROR: {e}", exc_info=True)
         if conn:
             try:
+                conn.rollback()
                 log_etl_run(
                     conn, trade_date, "full_pipeline", "failed",
                     error=str(e)[:500], started_at=started_at
