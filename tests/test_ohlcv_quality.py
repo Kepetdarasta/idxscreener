@@ -48,7 +48,7 @@ class TestOHLCVQuality(unittest.TestCase):
             _save_ohlcv_quality_events(conn, [event])
 
         insert.assert_called_once()
-        self.assertEqual(insert.call_args.args[1], [event])
+        self.assertEqual(insert.call_args.args[2], [event])
         self.assertEqual(conn.commits, 1)
 
     def test_reject_invalid_estimate_inputs(self):
