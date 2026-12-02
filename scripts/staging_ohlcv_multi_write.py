@@ -20,7 +20,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from etl_pipeline import fetch_and_save_ohlcv
 
-ALLOWLIST = ["BBCA", "BBRI", "BMRI", "TLKM", "ASII"]
+ALLOWLIST = [
+    "BBCA", "BBRI", "BMRI", "TLKM", "ASII",
+    "BBNI", "BRIS", "GOTO", "ICBP", "INDF",
+    "UNTR", "ADRO", "ANTM", "MDKA", "PGAS",
+    "KLBF", "CPIN", "AMRT", "JSMR", "SMGR",
+]
 
 
 def main() -> int:
@@ -90,9 +95,36 @@ def main() -> int:
             print("Nothing to write: all allowlisted rows already exist.")
             return 0
 
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*)
+                FROM public.data_quality_log
+                WHERE observation_date = %s
+                  AND source_name = 'yahoo_finance'
+                  AND stock_code = ANY(%s)
+                """,
+                (trade_date, pending),
+            )
+            quality_events_before = cur.fetchone()[0]
+
         saved, rejected, saved_tickers = fetch_and_save_ohlcv(
             conn, pending, trade_date
         )
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*)
+                FROM public.data_quality_log
+                WHERE observation_date = %s
+                  AND source_name = 'yahoo_finance'
+                  AND stock_code = ANY(%s)
+                """,
+                (trade_date, pending),
+            )
+            quality_events_after = cur.fetchone()[0]
+            quality_events_written = quality_events_after - quality_events_before
 
         with conn.cursor() as cur:
             cur.execute(
@@ -144,6 +176,41 @@ def main() -> int:
                 "investigate before running any broader ETL."
             )
             return 1
+
+        # Record this controlled run explicitly; the helper above only writes
+        # data_quality_log events and intentionally does not create source-run logs.
+        status = "success" if saved and not rejected else ("partial" if saved else "failed")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.data_source_log
+                    (process_name, source_name, requested_for, status,
+                     records_received, records_saved, records_rejected, details)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                """,
+                (
+                    "staging_ohlcv_multi_write",
+                    "yahoo_finance",
+                    trade_date,
+                    status,
+                    saved + rejected,
+                    saved,
+                    rejected,
+                    __import__("json").dumps({
+                        "requested_tickers": pending,
+                        "saved_tickers": saved_tickers,
+                        "skipped_existing": sorted(existing),
+                        "quality_events_written": quality_events_written,
+                        "volume_unit": "shares",
+                        "value_is_estimate": True,
+                    }),
+                ),
+            )
+        conn.commit()
+        print(
+            f"Logging verified: data_source_log status={status}; "
+            f"quality_events_written={quality_events_written}."
+        )
         if rejected:
             print(
                 "WARNING: some tickers were rejected or had no Yahoo bar. "
