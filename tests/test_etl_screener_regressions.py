@@ -185,3 +185,25 @@ def test_phase_history_takes_transaction_scoped_advisory_lock_per_ticker():
     ]
     assert any("INSERT INTO phase_history" in sql for sql, _ in conn.cur.statements)
     assert conn.commits == 0
+
+
+def test_phase_history_uses_same_priority_winner_as_screening_results():
+    import etl_pipeline
+
+    conn = _Connection()
+    # Mark Down has higher phase priority than Distribusi, even though its
+    # detector strength is lower. Both paths must persist the same winner.
+    frame = pd.DataFrame([
+        {"ticker": "ACES", "signal": "Distribusi", "strength": 9.5, "close": 322.0},
+        {"ticker": "ACES", "signal": "Mark Down", "strength": 2.0, "close": 322.0},
+    ])
+
+    etl_pipeline.update_phase_history(
+        conn, frame, pd.Timestamp("2026-10-02").date()
+    )
+
+    inserts = [
+        params for sql, params in conn.cur.statements
+        if "INSERT INTO phase_history" in sql
+    ]
+    assert inserts == [("ACES", "markdown", pd.Timestamp("2026-10-02").date(), 322.0)]
