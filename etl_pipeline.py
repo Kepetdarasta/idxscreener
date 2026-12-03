@@ -215,7 +215,17 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                     logger.warning("%s rejected (%s)", ticker, reason)
                     quality_events.append((
                         "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
-                        reason, json.dumps({"values": [str(v) for v in vals]}),
+                        reason,
+                        json.dumps({
+                            "requested_date": str(trade_date),
+                            "row_date": str(day_rows.index[-1].date()),
+                            "values": {
+                                field: str(value)
+                                for field, value in zip(
+                                    ("open", "high", "low", "close", "volume"), vals
+                                )
+                            },
+                        }),
                     ))
                     continue
                 op, hi, lo, close, volume = vals
