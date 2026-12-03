@@ -94,6 +94,34 @@ class TestOHLCVQuality(unittest.TestCase):
             classify_market_activity(history), "POSSIBLE_SUSPENSION"
         )
 
+    def test_market_activity_does_not_flag_flat_zero_volume_with_large_date_gaps(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        history = [
+            (161, 161, 161, 161, 0),
+            (161, 161, 161, 161, 0),
+            (161, 161, 161, 161, 0),
+        ]
+        dates = [
+            date(2026, 10, 8),
+            date(2026, 10, 9),
+            date(2026, 11, 23),
+        ]
+        self.assertEqual(
+            classify_market_activity(history, observation_dates=dates),
+            "ZERO_VOLUME",
+        )
+
+    def test_market_activity_flags_flat_zero_volume_on_recent_dates(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        history = [(161, 161, 161, 161, 0)] * 3
+        dates = [date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)]
+        self.assertEqual(
+            classify_market_activity(history, observation_dates=dates),
+            "POSSIBLE_SUSPENSION",
+        )
+
     def test_market_activity_keeps_single_zero_volume_as_warning(self):
         from src.data_quality.ohlcv import classify_market_activity
 
