@@ -322,7 +322,8 @@ def load_ohlcv_from_db(
                    close_price, volume
             FROM public.daily_ohlcv
             WHERE stock_code = ANY(%s)
-              AND trade_date BETWEEN %s AND %s
+              AND trade_date >= %s
+              AND trade_date <= %s
             ORDER BY stock_code, trade_date
         """, (normalized, start_date, trade_date))
         rows = cur.fetchall()
