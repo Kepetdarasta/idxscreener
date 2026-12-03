@@ -126,10 +126,10 @@ def main() -> int:
                 FROM public.etl_log
                 WHERE run_date BETWEEN %s AND %s
                   AND (
-                    process_name ILIKE '%phase%'
-                    OR process_name ILIKE '%swing%'
-                    OR process_name ILIKE '%screen%'
-                    OR process_name ILIKE '%pipeline%'
+                    process_name ILIKE '%%phase%%'
+                    OR process_name ILIKE '%%swing%%'
+                    OR process_name ILIKE '%%screen%%'
+                    OR process_name ILIKE '%%pipeline%%'
                   )
                 ORDER BY started_at, id
             """, date_params, 1000)
