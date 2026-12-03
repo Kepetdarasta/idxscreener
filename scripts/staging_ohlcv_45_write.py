@@ -30,7 +30,7 @@ def load_universe(limit: int) -> tuple[list[str], pd.DataFrame]:
     if not STOCK_MASTER_CSV.exists():
         raise FileNotFoundError(
             f"Stock master CSV not found: {STOCK_MASTER_CSV}. "
-            "Provide the maintained master file before a 100-stock test."
+            "Provide the maintained master file before a 45-stock test."
         )
     df = pd.read_csv(STOCK_MASTER_CSV, dtype=str).fillna("")
     required = {"stock_code", "stock_name", "sector", "subsector"}
@@ -224,7 +224,7 @@ def main() -> int:
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
                 """,
                 (
-                    "staging_ohlcv_100_write", "yahoo_finance", trade_date,
+                    "staging_ohlcv_45_write", "yahoo_finance", trade_date,
                     status, saved + rejected, saved, rejected,
                     json.dumps({
                         "universe_size": len(tickers),
