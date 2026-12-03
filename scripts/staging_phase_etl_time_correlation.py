@@ -152,7 +152,7 @@ def main() -> int:
                       AND updated_at IS DISTINCT FROM detected_at
                 )
                 SELECT r.id, r.run_date, r.status, r.started_at, r.finished_at,
-                       COUNT(e.*) AS phase_events_during_run,
+                       COUNT(e.event_at) AS phase_events_during_run,
                        COUNT(DISTINCT e.stock_code) AS affected_tickers_during_run
                 FROM runs r
                 LEFT JOIN events e
