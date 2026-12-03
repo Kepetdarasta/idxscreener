@@ -419,7 +419,10 @@ def _num(v):
     """NaN/None -> None (NULL di database), selain itu float."""
     return None if v is None or pd.isna(v) else float(v)
 
-def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.DataFrame:
+def run_screener_and_save(
+    conn, tickers: list[str], trade_date: date,
+    activity_statuses: dict[str, str] | None = None,
+) -> pd.DataFrame:
     """
     Jalankan screener ADMD dari v1, simpan hasilnya ke screening_results.
     Return DataFrame hasil screening.
@@ -466,6 +469,7 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
             _num(row.get("stop_loss")),
             _num(row.get("target_price")),
             _num(row.get("risk_reward_ratio")),
+            (activity_statuses or {}).get(ticker, "NO_OBSERVATIONS"),
         ))
 
     if not rows:
@@ -475,7 +479,8 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
         execute_values(cur, """
             INSERT INTO screening_results
                 (stock_code, screen_date, close_price, volume_ratio, signal_type, signal_score, phase,
-                 range_high, range_low, entry_price, stop_loss,target_price, risk_reward_ratio)
+                 range_high, range_low, entry_price, stop_loss,target_price, risk_reward_ratio,
+                 market_activity_status)
             VALUES %s
             ON CONFLICT (stock_code, screen_date) DO UPDATE SET
                 close_price  = EXCLUDED.close_price,
@@ -487,7 +492,8 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
                 entry_price       = EXCLUDED.entry_price,
                 stop_loss         = EXCLUDED.stop_loss,
                 target_price      = EXCLUDED.target_price,
-                risk_reward_ratio = EXCLUDED.risk_reward_ratio
+                risk_reward_ratio = EXCLUDED.risk_reward_ratio,
+                market_activity_status = EXCLUDED.market_activity_status
         """, rows)
     conn.commit()
     logger.info(f"       Screening results tersimpan: {len(rows)} baris")
@@ -679,7 +685,9 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
             )
 
         # Step 3 — Screen only symbols with a validated bar for this date.
-        df_result = run_screener_and_save(conn, valid_tickers, trade_date)
+        df_result = run_screener_and_save(
+            conn, valid_tickers, trade_date, activity_statuses=activity_statuses
+        )
 
         # Attach diagnostic status to the in-memory screening result for downstream
         # consumers. This is intentionally not persisted to screening_results yet:
