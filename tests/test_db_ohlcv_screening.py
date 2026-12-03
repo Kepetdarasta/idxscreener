@@ -60,7 +60,8 @@ def test_load_ohlcv_from_db_reads_only_through_requested_date_and_rebuilds_featu
     assert frame.index.max().date() == end
     assert {"return_1d", "change_3d", "change_5d", "vol_avg20", "vol_ratio", "high_5d"} <= set(frame.columns)
     assert "FROM public.daily_ohlcv" in conn.cur.query
-    assert "trade_date BETWEEN %s AND %s" in conn.cur.query
+    assert "trade_date >= %s" in conn.cur.query
+    assert "trade_date <= %s" in conn.cur.query
     assert conn.cur.params == ([ticker], end - timedelta(days=190), end)
 
 
@@ -144,3 +145,36 @@ def test_screener_uses_supplied_ohlcv_without_importing_yahoo_fetcher():
     assert result.empty
     assert len(seen) == 4
     assert all(data["BBRI"] is supplied["BBRI"] for data in seen)
+
+
+
+def test_failed_detector_preserves_existing_screening_rows():
+    from src.signals import screener
+
+    class NoWriteConnection:
+        def cursor(self):
+            raise AssertionError("screening_results must not be modified after detector failure")
+
+    detector_status = {
+        "Akumulasi": True,
+        "Distribusi": False,
+        "Mark Up": True,
+        "Mark Down": True,
+    }
+    with patch.object(
+        screener,
+        "run_all",
+        return_value=(pd.DataFrame(), detector_status),
+    ):
+        try:
+            etl_pipeline.run_screener_and_save(
+                NoWriteConnection(),
+                ["BBRI", "BBCA"],
+                date(2026, 12, 2),
+                ohlcv_data={},
+            )
+        except RuntimeError as exc:
+            assert "Distribusi" in str(exc)
+            assert "existing screening rows preserved" in str(exc)
+        else:
+            raise AssertionError("detector failure must abort screening persistence")
