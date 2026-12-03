@@ -135,9 +135,11 @@ def main() -> int:
                 (op, hi, lo, close, volume)
                 for _day, op, hi, lo, close, volume in chronological
             ]
+            observation_dates = [day for day, *_values in chronological]
             status = classify_market_activity(
                 observations,
                 min_stale_sessions=3,
+                observation_dates=observation_dates,
             )
             print(f"\n{ticker}: {status} ({len(rows)} stored observations)")
             print("  DATE       OPEN     HIGH     LOW      CLOSE    VOLUME")
