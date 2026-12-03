@@ -69,8 +69,9 @@ def calculate_candidates(cur) -> tuple[list[tuple], dict[str, int], int]:
                     status = "INVALID_ROLLING_AVERAGE"
                 else:
                     ratio = current_volume / float(avg20)
-                    # Match screening_results NUMERIC(8,2) storage precision.
-                    candidates.append((ticker, screen_date, round(ratio, 2)))
+                    # Pass the full-precision ratio; PostgreSQL NUMERIC(8,2) applies the same
+                    # destination-column rounding used by the regular ETL write.
+                    candidates.append((ticker, screen_date, ratio))
                     status = "CALCULABLE"
         counts[status] = counts.get(status, 0) + 1
 
