@@ -60,7 +60,7 @@ def test_load_ohlcv_from_db_reads_only_through_requested_date_and_rebuilds_featu
     assert frame.index.max().date() == end
     assert {"return_1d", "change_3d", "change_5d", "vol_avg20", "vol_ratio", "high_5d"} <= set(frame.columns)
     assert "FROM public.daily_ohlcv" in conn.cur.query
-    assert "trade_date <= %s" in conn.cur.query
+    assert "trade_date BETWEEN %s AND %s" in conn.cur.query
     assert conn.cur.params == ([ticker], end - timedelta(days=190), end)
 
 
