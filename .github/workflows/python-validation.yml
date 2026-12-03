@@ -19,7 +19,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas python-dotenv psycopg2-binary pytest
+          pip install pandas python-dotenv psycopg2-binary pytest yfinance
       - name: Compile Python files
         run: python -m compileall -q etl_pipeline.py etl_swing.py src tests
       - name: Run unit tests
