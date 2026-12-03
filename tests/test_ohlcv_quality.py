@@ -24,6 +24,64 @@ class TestOHLCVQuality(unittest.TestCase):
         self.assertFalse(valid)
         self.assertEqual(reason, "invalid_volume")
 
+    def test_non_finite_price_quality_event_has_field_level_context(self):
+        import json
+        import etl_pipeline
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class Connection:
+            def __init__(self):
+                self.commits = 0
+                self.rollbacks = 0
+
+            def cursor(self):
+                return Cursor()
+
+            def commit(self):
+                self.commits += 1
+
+            def rollback(self):
+                self.rollbacks += 1
+
+        trade_day = date(2026, 12, 2)
+        columns = pd.MultiIndex.from_tuples([
+            ("PTPP.JK", "Open"), ("PTPP.JK", "High"),
+            ("PTPP.JK", "Low"), ("PTPP.JK", "Close"),
+            ("PTPP.JK", "Volume"),
+        ])
+        raw = pd.DataFrame(
+            [[float("nan"), float("nan"), float("nan"), float("nan"), float("nan")]],
+            index=pd.to_datetime([trade_day]),
+            columns=columns,
+        )
+        conn = Connection()
+
+        with patch.dict(sys.modules, {"yfinance": SimpleNamespace(download=lambda *a, **k: raw)}):
+            with patch("etl_pipeline._save_ohlcv_quality_events") as quality_insert:
+                saved, rejected, tickers = etl_pipeline.fetch_and_save_ohlcv(
+                    conn, ["PTPP"], trade_day
+                )
+
+        self.assertEqual((saved, rejected, tickers), (0, 1, []))
+        event = quality_insert.call_args.args[1][0]
+        self.assertEqual(event[1], "PTPP")
+        self.assertEqual(event[5], "non_finite_price")
+        details = json.loads(event[6])
+        self.assertEqual(details["requested_date"], "2026-12-02")
+        self.assertEqual(details["row_date"], "2026-12-02")
+        self.assertEqual(
+            set(details["values"]),
+            {"open", "high", "low", "close", "volume"},
+        )
+        self.assertEqual(conn.commits, 1)
+        self.assertEqual(conn.rollbacks, 0)
+
     def test_estimated_value_uses_shares(self):
         self.assertEqual(estimate_traded_value(1000, 100), 100000)
 
