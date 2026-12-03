@@ -512,10 +512,6 @@ def run_screener_and_save(
         logger.error("Tidak bisa import screener — pastikan path benar")
         return pd.DataFrame()
 
-    df = run_all(
-        tickers=tickers, use_cache=False, save_output=False,
-        as_of_date=trade_date, ohlcv_data=ohlcv_data,
-    )
     df, detector_status = run_all(
         tickers=tickers, use_cache=False, save_output=False,
         as_of_date=trade_date, ohlcv_data=ohlcv_data,
