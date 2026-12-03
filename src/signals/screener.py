@@ -38,15 +38,22 @@ def run_all(
     use_cache: bool = True,
     save_output: bool = True,
     as_of_date: date = None,             # ← hitung sinyal "seolah-olah" pada tanggal ini (backfill)
+    ohlcv_data: dict[str, pd.DataFrame] = None,
 ) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
     tickers = tickers or cfg.DEFAULT_UNIVERSE
     logger.info(f"Screening {len(tickers)} ticker — 4 sinyal ADMD")
 
-    # 1. OHLCV
-    logger.info("Step 1/2: Download OHLCV...")
-    ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
+    # 1. OHLCV: caller-supplied persisted data takes precedence; otherwise
+    # retain the existing standalone Yahoo/cache behavior for manual screening.
+    if ohlcv_data is None:
+        from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+        logger.info("Step 1/2: Download OHLCV...")
+        ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
+    else:
+        logger.info("Step 1/2: Use OHLCV supplied by caller (database source).")
+        normalized = {str(key).strip().upper(): value for key, value in ohlcv_data.items()}
+        ohlcv = {ticker: normalized[ticker] for ticker in tickers if ticker in normalized}
+
     if not ohlcv:
         logger.error("Tidak ada data OHLCV.")
         return pd.DataFrame()
