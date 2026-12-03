@@ -575,6 +575,7 @@ def run_screener_and_save(
             VALUES %s
             ON CONFLICT (stock_code, screen_date) DO UPDATE SET
                 close_price  = EXCLUDED.close_price,
+                volume_ratio = EXCLUDED.volume_ratio,
                 signal_type  = EXCLUDED.signal_type,
                 signal_score = EXCLUDED.signal_score,
                 phase             = EXCLUDED.phase,
