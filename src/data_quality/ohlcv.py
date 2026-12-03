@@ -60,19 +60,27 @@ def validate_ohlcv(open_price, high_price, low_price, close_price, volume) -> tu
 def classify_market_activity(
     observations,
     min_stale_sessions: int = 3,
+    observation_dates=None,
+    max_calendar_gap_days: int = 3,
 ) -> str:
     """Classify recent OHLCV activity without asserting an official suspension.
 
-    observations must be ordered oldest-to-newest and contain tuples of
-    (open, high, low, close, volume). Repeated identical OHLC with zero volume
-    for at least min_stale_sessions trailing sessions is flagged as
-    POSSIBLE_SUSPENSION. A single/latest zero-volume observation is only
-    ZERO_VOLUME. This is a screening-quality flag, not an exchange status.
+    observations are ordered oldest-to-newest and contain OHLCV tuples.
+    If observation_dates are supplied, they must align with observations.
+    A repeated flat/zero-volume pattern is flagged only when its trailing
+    observations are no more than max_calendar_gap_days apart. This
+    conservative calendar-gap guard avoids treating widely separated stored
+    rows as consecutive trading sessions. It is not an exchange calendar:
+    long public holidays may cause a false negative, never an official status.
     """
     if min_stale_sessions < 2:
         raise ValueError("min_stale_sessions must be at least 2")
+    if max_calendar_gap_days < 1:
+        raise ValueError("max_calendar_gap_days must be at least 1")
     if not observations:
         return "NO_OBSERVATIONS"
+    if observation_dates is not None and len(observation_dates) != len(observations):
+        raise ValueError("observation_dates must align with observations")
 
     latest = observations[-1]
     if len(latest) != 5:
@@ -89,7 +97,9 @@ def classify_market_activity(
         return "NORMAL"
 
     trailing = []
-    for observation in reversed(observations):
+    trailing_indices = []
+    for index in range(len(observations) - 1, -1, -1):
+        observation = observations[index]
         if len(observation) != 5:
             break
         try:
@@ -101,12 +111,25 @@ def classify_market_activity(
         if values[4] != 0:
             break
         trailing.append(values[:4])
+        trailing_indices.append(index)
 
-    if len(trailing) >= min_stale_sessions and all(
-        values == trailing[0] for values in trailing[:min_stale_sessions]
-    ):
-        return "POSSIBLE_SUSPENSION"
-    return "ZERO_VOLUME"
+    if len(trailing) < min_stale_sessions:
+        return "ZERO_VOLUME"
+
+    if not all(values == trailing[0] for values in trailing[:min_stale_sessions]):
+        return "ZERO_VOLUME"
+
+    if observation_dates is not None:
+        recent_dates = [
+            observation_dates[index]
+            for index in reversed(trailing_indices[:min_stale_sessions])
+        ]
+        for previous, current in zip(recent_dates, recent_dates[1:]):
+            if (current - previous).days > max_calendar_gap_days:
+                return "ZERO_VOLUME"
+
+    return "POSSIBLE_SUSPENSION"
+
 
 def estimate_traded_value(close_price, volume_shares) -> int:
     """Estimate traded value in IDR using close * share volume.
