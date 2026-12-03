@@ -681,6 +681,32 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         # Step 3 — Screen only symbols with a validated bar for this date.
         df_result = run_screener_and_save(conn, valid_tickers, trade_date)
 
+        # Attach diagnostic status to the in-memory screening result for downstream
+        # consumers. This is intentionally not persisted to screening_results yet:
+        # that requires a separately reviewed additive migration and view update.
+        if not df_result.empty and "ticker" in df_result.columns:
+            df_result["market_activity_status"] = (
+                df_result["ticker"]
+                .astype(str)
+                .str.upper()
+                .map(activity_statuses)
+                .fillna("NO_OBSERVATIONS")
+            )
+            status_counts = df_result["market_activity_status"].value_counts().to_dict()
+            logger.info("Market activity status on screening results: %s", status_counts)
+            flagged_results = df_result[
+                df_result["market_activity_status"].isin(
+                    ["ZERO_VOLUME", "POSSIBLE_SUSPENSION", "INVALID_OBSERVATION", "NO_OBSERVATIONS"]
+                )
+            ]
+            for _, flagged_row in flagged_results.iterrows():
+                logger.warning(
+                    "Screening result quality warning: %s status=%s; "
+                    "signal remains unchanged pending review",
+                    str(flagged_row["ticker"]).upper(),
+                    flagged_row["market_activity_status"],
+                )
+
         # Step 4 — Phase history
         update_phase_history(conn, df_result, trade_date)
 
