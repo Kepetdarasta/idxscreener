@@ -157,7 +157,7 @@ def main() -> int:
                    AND sr.volume_ratio IS NULL
                 """,
                 candidates,
-                page_size=500,
+                page_size=len(candidates),  # single statement so cursor.rowcount covers every candidate
             )
             updated = cur.rowcount
             if updated != args.expected_candidates:
