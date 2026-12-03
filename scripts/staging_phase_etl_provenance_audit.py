@@ -54,15 +54,29 @@ def main():
                 ORDER BY started_at, run_date
             """, (START, END))
 
-            dump(cur, "DATA SOURCE LOG COUNTS BY REQUESTED DATE", """
-                SELECT requested_for, process_name, source_name, status,
-                       COUNT(*) AS records, SUM(records_received),
-                       SUM(records_saved), SUM(records_rejected)
-                FROM public.data_source_log
-                WHERE requested_for BETWEEN %s AND %s
-                GROUP BY requested_for, process_name, source_name, status
-                ORDER BY requested_for, process_name, source_name, status
-            """, (START, END))
+            # Some staging schema revisions do not contain data_source_log.
+            # Detect it safely rather than aborting the rest of the audit.
+            cur.execute("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public'
+                      AND table_name = 'data_source_log'
+                )
+            """)
+            has_data_source_log = cur.fetchone()[0]
+            if has_data_source_log:
+                dump(cur, "DATA SOURCE LOG COUNTS BY REQUESTED DATE", """
+                    SELECT requested_for, process_name, source_name, status,
+                           COUNT(*) AS records, SUM(records_received),
+                           SUM(records_saved), SUM(records_rejected)
+                    FROM public.data_source_log
+                    WHERE requested_for BETWEEN %s AND %s
+                    GROUP BY requested_for, process_name, source_name, status
+                    ORDER BY requested_for, process_name, source_name, status
+                """, (START, END))
+            else:
+                print("\\nOPTIONAL AUDIT SKIPPED: public.data_source_log does not exist in this staging schema.")
 
             dump(cur, "PHASE HISTORY PROVENANCE FOR AFFECTED TICKERS", """
                 SELECT stock_code, id, phase, phase_start, phase_end,
