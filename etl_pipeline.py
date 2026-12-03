@@ -277,6 +277,71 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
     logger.info("OHLCV tersimpan: %s; ditolak/tidak tersedia: %s", len(rows), rejected)
     return len(rows), rejected, saved_tickers
 
+
+def assess_recent_market_activity(
+    conn,
+    tickers: list[str],
+    trade_date: date,
+    min_stale_sessions: int = 3,
+) -> dict[str, str]:
+    """Read recent stored OHLCV and log activity-quality warnings.
+
+    Read-only: this function never inserts, updates, or deletes database rows.
+    Results are diagnostic only and do not change screening eligibility.
+    """
+    from collections import defaultdict
+    from src.data_quality.ohlcv import classify_market_activity
+
+    normalized = sorted({str(t).strip().upper() for t in tickers if str(t).strip()})
+    if not normalized:
+        return {}
+
+    with conn.cursor() as cur:
+        cur.execute("""
+            WITH ranked AS (
+                SELECT stock_code, trade_date, open_price, high_price,
+                       low_price, close_price, volume,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY stock_code
+                           ORDER BY trade_date DESC
+                       ) AS rn
+                FROM daily_ohlcv
+                WHERE stock_code = ANY(%s)
+                  AND trade_date <= %s
+            )
+            SELECT stock_code, trade_date, open_price, high_price,
+                   low_price, close_price, volume
+            FROM ranked
+            WHERE rn <= 5
+            ORDER BY stock_code, trade_date ASC
+        """, (normalized, trade_date))
+        rows = cur.fetchall()
+
+    history = defaultdict(list)
+    for stock_code, _day, op, hi, lo, close, volume in rows:
+        history[str(stock_code).upper()].append((op, hi, lo, close, volume))
+
+    statuses = {}
+    for ticker in normalized:
+        status = classify_market_activity(
+            history.get(ticker, []),
+            min_stale_sessions=min_stale_sessions,
+        )
+        statuses[ticker] = status
+        if status == "POSSIBLE_SUSPENSION":
+            logger.warning(
+                "%s market activity warning: POSSIBLE_SUSPENSION "
+                "(%s trailing observations; heuristic only, verify official IDX status)",
+                ticker, min_stale_sessions,
+            )
+        elif status == "ZERO_VOLUME":
+            logger.info("%s market activity: ZERO_VOLUME (diagnostic warning)", ticker)
+        elif status == "INVALID_OBSERVATION":
+            logger.warning("%s market activity: INVALID_OBSERVATION", ticker)
+
+    return statuses
+
+
 def fetch_and_save_index(conn, code: str = "IHSG", symbol: str = "^JKSE", period: str = "6mo") -> int:
     """Simpan penutupan harian IHSG ke market_index. Tidak kritis: gagal -> peringatan saja."""
     try:
@@ -593,6 +658,21 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
                 started_at=started_at,
             )
             return False
+
+        # Diagnostic only: warn on repeated flat OHLC / zero-volume observations.
+        # This does not change screening eligibility or mutate stored OHLCV.
+        activity_statuses = assess_recent_market_activity(
+            conn, valid_tickers, trade_date
+        )
+        flagged = [
+            ticker for ticker, status in activity_statuses.items()
+            if status == "POSSIBLE_SUSPENSION"
+        ]
+        if flagged:
+            logger.warning(
+                "Possible suspended/stale activity detected (not official status): %s",
+                flagged,
+            )
 
         # Step 3 — Screen only symbols with a validated bar for this date.
         df_result = run_screener_and_save(conn, valid_tickers, trade_date)
