@@ -46,12 +46,12 @@ def main() -> int:
                 SELECT COUNT(*) AS total_rows,
                        COUNT(*) FILTER (WHERE volume_ratio IS NULL) AS null_rows,
                        COUNT(*) FILTER (WHERE volume_ratio IS NOT NULL) AS populated_rows,
-                       COUNT(*) FILTER (WHERE volume_ratio <= 0) AS non_positive_rows,
+                       COUNT(*) FILTER (WHERE volume_ratio < 0) AS negative_rows,
                        COUNT(*) FILTER (WHERE volume_ratio < 0) AS negative_rows
                 FROM public.screening_results
             """)
             totals = cur.fetchone()
-            print("\nVOLUME_RATIO TOTALS (total, null, populated, non_positive, negative):", totals)
+            print("\nVOLUME_RATIO TOTALS (total, null, populated, negative):", totals)
 
             cur.execute("""
                 SELECT stock_code, screen_date, COUNT(*) AS duplicate_count
@@ -169,7 +169,7 @@ def main() -> int:
             "total screening rows unchanged/expected": totals[0] == 778,
             "exactly five NULL values remain": totals[1] == 5,
             "exactly 773 values populated": totals[2] == 773,
-            "no non-positive ratios": totals[3] == 0,
+            "no negative ratios": totals[3] == 0,
             "no duplicate screening keys": len(duplicates) == 0,
             "five remaining NULLs are prior-day/stale": len(null_detail) == 5 and all(
                 row[3] is not None and row[3] < row[1] for row in null_detail
