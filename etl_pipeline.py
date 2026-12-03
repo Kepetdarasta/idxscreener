@@ -284,6 +284,7 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
                     open_price = EXCLUDED.open_price, high_price = EXCLUDED.high_price,
                     low_price = EXCLUDED.low_price, close_price = EXCLUDED.close_price,
                     volume = EXCLUDED.volume, value = EXCLUDED.value,
+                    frequency = EXCLUDED.frequency,
                     volume_unit = EXCLUDED.volume_unit, value_source = EXCLUDED.value_source,
                     source_name = EXCLUDED.source_name, ingested_at = EXCLUDED.ingested_at
             """, rows)
@@ -515,13 +516,20 @@ def run_screener_and_save(
         tickers=tickers, use_cache=False, save_output=False,
         as_of_date=trade_date, ohlcv_data=ohlcv_data,
     )
-    df = one_signal_per_ticker(df)    
+    df, detector_status = run_all(
+        tickers=tickers, use_cache=False, save_output=False,
+        as_of_date=trade_date, ohlcv_data=ohlcv_data,
+        return_detector_status=True,
+    )
+    failed_detectors = [name for name, ok in detector_status.items() if not ok]
+    if failed_detectors:
+        raise RuntimeError(
+            "ADMD detector failure(s); existing screening rows preserved: "
+            + ", ".join(failed_detectors)
+        )
+    df = one_signal_per_ticker(df)
     df = _wyckoff_only(df)
-    if df.empty:
-        logger.warning("       Screener tidak menghasilkan sinyal.")
-        return pd.DataFrame()
-
-    logger.info(f"       Screener selesai: {len(df)} sinyal")
+    logger.info(f"       Screener selesai: {len(df)} sinyal; semua detektor berhasil")
 
     # Fetch close price dari DB untuk saham yang tidak ada di hasil screener
     # (screener hanya return saham yang punya sinyal)
@@ -533,12 +541,16 @@ def run_screener_and_save(
         close   = float(row.get("close",    0) or 0)
         score   = float(row.get("strength", 0) or 0)
         note    = str(row.get("note", ""))
+        ticker_frame = (ohlcv_data or {}).get(ticker)
+        latest_volume_ratio = row.get("vol_ratio")
+        if latest_volume_ratio is None and ticker_frame is not None and not ticker_frame.empty:
+            latest_volume_ratio = ticker_frame.iloc[-1].get("vol_ratio")
 
         rows.append((
             ticker,
             trade_date,
             close,
-            None,   # volume_ratio — belum ada di v1, akan diisi nanti
+            _num(latest_volume_ratio),
             signal, # signal_type (nama asli dari v1)
             min(100, max(0, int(score * 10))),  # normalize 0–10 → 0–100
             phase,
@@ -551,11 +563,15 @@ def run_screener_and_save(
             (activity_statuses or {}).get(ticker, "NO_OBSERVATIONS"),
         ))
 
-    if not rows:
-        return df
-
+    # Replace this date's results for the successfully screened ticker set.
+    # This also removes stale signals when a complete rerun produces no signal.
     with conn.cursor() as cur:
-        execute_values(cur, """
+        cur.execute(
+            "DELETE FROM screening_results WHERE screen_date = %s AND stock_code = ANY(%s)",
+            (trade_date, tickers),
+        )
+        if rows:
+            execute_values(cur, """
             INSERT INTO screening_results
                 (stock_code, screen_date, close_price, volume_ratio, signal_type, signal_score, phase,
                  range_high, range_low, entry_price, stop_loss,target_price, risk_reward_ratio,
@@ -573,9 +589,11 @@ def run_screener_and_save(
                 target_price      = EXCLUDED.target_price,
                 risk_reward_ratio = EXCLUDED.risk_reward_ratio,
                 market_activity_status = EXCLUDED.market_activity_status
-        """, rows)
-    conn.commit()
-    logger.info(f"       Screening results tersimpan: {len(rows)} baris")
+            """, rows)
+    logger.info(
+        "       Screening results diganti untuk %s ticker: %s baris",
+        len(tickers), len(rows),
+    )
     return df
 
 
@@ -654,7 +672,6 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
             n_switch += 1
             logger.info(f"       {ticker}: {active_phase} → {phase}")
 
-    conn.commit()
     logger.info(f"       Phase history updated: {n_new} fase baru, {n_switch} transisi.")
 
 
@@ -805,6 +822,8 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
 
         # Step 4 — Phase history
         update_phase_history(conn, df_result, trade_date)
+        # Screening replacement and phase transitions are one atomic unit.
+        conn.commit()
 
         # Log sukses
         log_etl_run(
