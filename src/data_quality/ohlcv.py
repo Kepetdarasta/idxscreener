@@ -56,6 +56,58 @@ def validate_ohlcv(open_price, high_price, low_price, close_price, volume) -> tu
     return True, None
 
 
+
+def classify_market_activity(
+    observations,
+    min_stale_sessions: int = 3,
+) -> str:
+    """Classify recent OHLCV activity without asserting an official suspension.
+
+    observations must be ordered oldest-to-newest and contain tuples of
+    (open, high, low, close, volume). Repeated identical OHLC with zero volume
+    for at least min_stale_sessions trailing sessions is flagged as
+    POSSIBLE_SUSPENSION. A single/latest zero-volume observation is only
+    ZERO_VOLUME. This is a screening-quality flag, not an exchange status.
+    """
+    if min_stale_sessions < 2:
+        raise ValueError("min_stale_sessions must be at least 2")
+    if not observations:
+        return "NO_OBSERVATIONS"
+
+    latest = observations[-1]
+    if len(latest) != 5:
+        raise ValueError("each observation must contain OHLCV values")
+
+    try:
+        latest_volume = float(latest[4])
+    except (TypeError, ValueError, OverflowError):
+        return "INVALID_OBSERVATION"
+
+    if not math.isfinite(latest_volume) or latest_volume < 0:
+        return "INVALID_OBSERVATION"
+    if latest_volume > 0:
+        return "NORMAL"
+
+    trailing = []
+    for observation in reversed(observations):
+        if len(observation) != 5:
+            break
+        try:
+            values = tuple(float(value) for value in observation)
+        except (TypeError, ValueError, OverflowError):
+            break
+        if not all(math.isfinite(value) for value in values):
+            break
+        if values[4] != 0:
+            break
+        trailing.append(values[:4])
+
+    if len(trailing) >= min_stale_sessions and all(
+        values == trailing[0] for values in trailing[:min_stale_sessions]
+    ):
+        return "POSSIBLE_SUSPENSION"
+    return "ZERO_VOLUME"
+
 def estimate_traded_value(close_price, volume_shares) -> int:
     """Estimate traded value in IDR using close * share volume.
 
