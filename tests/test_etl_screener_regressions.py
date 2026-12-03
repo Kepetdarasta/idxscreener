@@ -169,7 +169,7 @@ def test_phase_history_takes_transaction_scoped_advisory_lock_per_ticker():
 
     conn = _Connection()
     signal = next(iter(etl_pipeline.SIGNAL_TO_PHASE))
-    frame = pd.DataFrame([{"ticker": "BBRI", "signal": signal, "close": 4200.0}])
+    frame = pd.DataFrame([{"ticker": "BBRI", "signal": signal, "strength": 1.0, "close": 4200.0}])
 
     etl_pipeline.update_phase_history(
         conn, frame, pd.Timestamp("2026-12-02").date()
