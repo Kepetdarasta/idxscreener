@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
-import yfinance as yf
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -147,6 +146,10 @@ def _download_batch(
     Batch size diatur di config: YFINANCE_BATCH_SIZE (default 20).
     Jeda 1 detik antar batch.
     """
+    # Keep Yahoo's optional network client lazy: DB-backed feature rebuilding
+    # imports _process_df without requiring yfinance to be installed.
+    import yfinance as yf
+
     result: Dict[str, pd.DataFrame] = {}
 
     batches = [

@@ -38,43 +38,61 @@ def run_all(
     use_cache: bool = True,
     save_output: bool = True,
     as_of_date: date = None,             # ← hitung sinyal "seolah-olah" pada tanggal ini (backfill)
-) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
+    ohlcv_data: dict[str, pd.DataFrame] = None,
+    return_detector_status: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, bool]]:
     tickers = tickers or cfg.DEFAULT_UNIVERSE
     logger.info(f"Screening {len(tickers)} ticker — 4 sinyal ADMD")
 
-    # 1. OHLCV
-    logger.info("Step 1/2: Download OHLCV...")
-    ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
+    # 1. OHLCV: caller-supplied persisted data takes precedence; otherwise
+    # retain the existing standalone Yahoo/cache behavior for manual screening.
+    if ohlcv_data is None:
+        from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+        logger.info("Step 1/2: Download OHLCV...")
+        ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
+    else:
+        logger.info("Step 1/2: Use OHLCV supplied by caller (database source).")
+        normalized = {str(key).strip().upper(): value for key, value in ohlcv_data.items()}
+        ohlcv = {ticker: normalized[ticker] for ticker in tickers if ticker in normalized}
+
     if not ohlcv:
         logger.error("Tidak ada data OHLCV.")
-        return pd.DataFrame()
+        empty = pd.DataFrame()
+        return (empty, {name: False for name in SIGNAL_FUNCS}) if return_detector_status else empty
 
     # Potong data ke as_of_date supaya backfill menghasilkan sinyal yang benar per tanggal
     if as_of_date is not None:
         ohlcv = truncate_ohlcv(ohlcv, as_of_date)
         if not ohlcv:
             logger.warning(f"Tidak ada data OHLCV sampai {as_of_date}.")
-            return pd.DataFrame()
+            empty = pd.DataFrame()
+            return (empty, {name: False for name in SIGNAL_FUNCS}) if return_detector_status else empty
 
     # 2. Deteksi 4 sinyal
     logger.info("Step 2/2: Deteksi sinyal ADMD...")
     all_results = []
+    detector_status: dict[str, bool] = {}
     for name, fn in SIGNAL_FUNCS.items():
         try:
             result = fn(ohlcv)
+            if result is None:
+                raise RuntimeError("detector returned None instead of a DataFrame")
+            if not isinstance(result, pd.DataFrame):
+                raise TypeError(f"detector returned {type(result).__name__}, expected DataFrame")
+            detector_status[name] = True
             if not result.empty:
                 all_results.append(result)
                 logger.info(f"  {SIGNAL_EMOJI[name]} {name}: {len(result)} sinyal")
             else:
                 logger.info(f"  — {name}: tidak ada sinyal")
         except Exception as e:
-            logger.error(f"  ✗ {name}: {e}")
+            detector_status[name] = False
+            logger.exception(f"  ✗ {name}: {e}")
 
     if not all_results:
         logger.warning("Tidak ada sinyal ditemukan.")
-        return pd.DataFrame()
+        empty = pd.DataFrame()
+        return (empty, detector_status) if return_detector_status else empty
 
     combined = (
         pd.concat(all_results, ignore_index=True)
@@ -94,7 +112,7 @@ def run_all(
         logger.info(f"Hasil disimpan → {cfg.SIGNALS_OUTPUT_PATH}")
 
     logger.info(f"Selesai — {len(combined)} sinyal")
-    return combined
+    return (combined, detector_status) if return_detector_status else combined
 
 
 def run_single(

@@ -18,6 +18,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from etl_pipeline import get_conn, log_etl_run, sync_stocks
+from src.data_quality.ohlcv import jakarta_today, utc_now_naive
 
 logger = logging.getLogger(__name__)
 PROCESS_NAME = "swing_signals"
@@ -28,8 +29,17 @@ def _num(v):
     return None if v is None or pd.isna(v) else float(v)
 
 
-def save_swing_signals(conn, df: pd.DataFrame, trade_date: date) -> int:
-    """Ganti seluruh sinyal swing pada trade_date (idempotent: re-run tidak menyisakan sinyal usang)."""
+def save_swing_signals(
+    conn,
+    df: pd.DataFrame,
+    trade_date: date,
+    processed_tickers: list[str] | None = None,
+) -> int:
+    """Replace signals only for symbols actually processed on trade_date.
+
+    When processed_tickers is supplied, incomplete source coverage must not
+    delete existing same-day signals for symbols whose OHLCV was unavailable.
+    """
     rows = [
         (
             str(r["ticker"]).upper(), trade_date, r["signal"], r["direction"],
@@ -38,8 +48,25 @@ def save_swing_signals(conn, df: pd.DataFrame, trade_date: date) -> int:
         )
         for _, r in df.iterrows()
     ]
+    processed = None if processed_tickers is None else sorted(
+        {str(t).upper() for t in processed_tickers}
+    )
+    if processed is not None:
+        row_tickers = {row[0] for row in rows}
+        unexpected = row_tickers.difference(processed)
+        if unexpected:
+            raise ValueError(
+                f"Signal rows contain unprocessed tickers: {sorted(unexpected)}"
+            )
+
     with conn.cursor() as cur:
-        cur.execute("DELETE FROM swing_signals WHERE signal_date = %s", (trade_date,))
+        if processed is None:
+            cur.execute("DELETE FROM swing_signals WHERE signal_date = %s", (trade_date,))
+        elif processed:
+            cur.execute(
+                "DELETE FROM swing_signals WHERE signal_date = %s AND stock_code = ANY(%s)",
+                (trade_date, processed),
+            )
         if rows:
             execute_values(cur, """
                 INSERT INTO swing_signals
@@ -56,14 +83,32 @@ def _py(v):
     return v.item() if hasattr(v, "item") else v
 
 
-def save_swing_trades(conn, rows: list, as_of: date) -> int:
-    """Hitung-ulang-penuh: ganti seluruh isi swing_trades dalam satu transaksi."""
+def save_swing_trades(
+    conn, rows: list, as_of: date, processed_tickers: list[str]
+) -> int:
+    """Perbarui snapshot hanya untuk ticker yang berhasil dievaluasi.
+
+    Posisi ticker yang gagal di-fetch atau gagal dihitung tetap dipertahankan.
+    Daftar kosong berarti tidak ada ticker yang aman diperbarui.
+    """
+    processed = sorted({str(t).upper() for t in processed_tickers})
+    if not processed:
+        logger.warning("Tracker tidak berhasil mengevaluasi ticker apa pun; snapshot swing_trades dipertahankan.")
+        return 0
+
     cols = ("ticker", "status", "entry_date", "entry_price", "exit_date", "exit_price",
             "last_date", "last_price", "return_pct", "days_held", "worst_pct", "warning",
             "ma_cross_date", "macd_cross_date")
     tuples = [tuple(_py(r[c]) for c in cols) + (as_of,) for r in rows]
+    row_tickers = {str(r["ticker"]).upper() for r in rows}
+    unexpected = row_tickers.difference(processed)
+    if unexpected:
+        raise ValueError(f"Tracker rows contain unprocessed tickers: {sorted(unexpected)}")
+
     with conn.cursor() as cur:
-        cur.execute("DELETE FROM swing_trades")
+        # Empty results are valid for successfully processed symbols: remove their
+        # stale positions, but never touch symbols missing from this run.
+        cur.execute("DELETE FROM swing_trades WHERE stock_code = ANY(%s)", (processed,))
         if tuples:
             execute_values(cur, """
                 INSERT INTO swing_trades
@@ -88,14 +133,15 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
     if not ohlcv:
         logger.warning("Tracker posisi: tidak ada data harga — tabel swing_trades dibiarkan apa adanya")
         return 0
-    return save_swing_trades(conn, track_all(ohlcv), trade_date)
+    rows, processed = track_all(ohlcv, return_processed=True)
+    return save_swing_trades(conn, rows, trade_date, processed)
 
 
 def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
     from src.swing.swing_screener import load_history, run_swing
 
-    trade_date = trade_date or date.today()
-    started_at = datetime.now()
+    trade_date = trade_date or jakarta_today()
+    started_at = utc_now_naive()
 
     if trade_date.weekday() >= 5:
         logger.info(f"Skip {trade_date} — weekend")
@@ -115,15 +161,24 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
         sync_stocks(conn, tickers)   # jaga FK stock_code kalau swing dijalankan lebih dulu
 
         ohlcv = load_history(tickers, as_of_date=trade_date)
+        available_count = min(len(ohlcv), len(tickers))
+        missing_count = max(0, len(tickers) - available_count)
         if not ohlcv:
             logger.warning(f"Tidak ada bar {trade_date} (libur bursa atau yfinance gagal) — skip")
-            log_etl_run(conn, trade_date, PROCESS_NAME, "partial", total=len(tickers),
-                        error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
-                        started_at=started_at)
+            log_etl_run(
+                conn, trade_date, PROCESS_NAME, "partial",
+                total=len(tickers), success=0, failed=len(tickers),
+                error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
+                started_at=started_at,
+            )
             return True
 
+        logger.info(
+            "Cakupan OHLCV swing: %s/%s saham tersedia; %s tidak tersedia",
+            available_count, len(tickers), missing_count,
+        )
         df = run_swing(tickers, as_of_date=trade_date, ohlcv=ohlcv)
-        n = save_swing_signals(conn, df, trade_date)
+        n = save_swing_signals(conn, df, trade_date, processed_tickers=list(ohlcv.keys()))
 
         # Pelacak posisi (tahan sampai MA cross down + MACD dead cross) — kegagalan tidak membatalkan sinyal harian
         try:
@@ -133,9 +188,21 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
             conn.rollback()
             logger.warning(f"Tracker posisi swing dilewati: {e}")
 
-        log_etl_run(conn, trade_date, PROCESS_NAME, "success",
-                    total=len(ohlcv), success=n, started_at=started_at)
-        logger.info(f"ETL SWING SELESAI — {trade_date}: {n} sinyal dari {len(ohlcv)} saham")
+        log_status = "partial" if missing_count else "success"
+        log_error = (
+            f"{missing_count} ticker tidak memiliki histori OHLCV terbaru"
+            if missing_count else None
+        )
+        # stocks_success/stocks_failed mengukur cakupan data OHLCV, bukan jumlah sinyal.
+        log_etl_run(
+            conn, trade_date, PROCESS_NAME, log_status,
+            total=len(tickers), success=available_count, failed=missing_count,
+            error=log_error, started_at=started_at,
+        )
+        logger.info(
+            "ETL SWING SELESAI — %s: %s sinyal; OHLCV tersedia %s/%s saham",
+            trade_date, n, available_count, len(tickers),
+        )
         return True
 
     except Exception as e:
@@ -162,7 +229,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.backfill > 0:
-        today = date.today()
+        today = jakarta_today()
         ok = True
         for i in range(args.backfill, -1, -1):
             d = today - timedelta(days=i)
@@ -170,5 +237,5 @@ if __name__ == "__main__":
                 ok = run_swing_pipeline(trade_date=d) and ok
         sys.exit(0 if ok else 1)
     else:
-        target = date.fromisoformat(args.date) if args.date else date.today()
+        target = date.fromisoformat(args.date) if args.date else jakarta_today()
         sys.exit(0 if run_swing_pipeline(trade_date=target) else 1)
