@@ -662,7 +662,7 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         # Diagnostic only: warn on repeated flat OHLC / zero-volume observations.
         # This does not change screening eligibility or mutate stored OHLCV.
         activity_statuses = assess_recent_market_activity(
-            conn, valid_tickers, trade_date
+            conn, tickers, trade_date
         )
         flagged = [
             ticker for ticker, status in activity_statuses.items()
