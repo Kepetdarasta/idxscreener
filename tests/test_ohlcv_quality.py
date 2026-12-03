@@ -82,6 +82,45 @@ class TestOHLCVQuality(unittest.TestCase):
         self.assertEqual(conn.commits, 1)
         self.assertEqual(conn.rollbacks, 0)
 
+    def test_market_activity_flags_repeated_flat_zero_volume(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        history = [
+            (161, 161, 161, 161, 0),
+            (161, 161, 161, 161, 0),
+            (161, 161, 161, 161, 0),
+        ]
+        self.assertEqual(
+            classify_market_activity(history), "POSSIBLE_SUSPENSION"
+        )
+
+    def test_market_activity_keeps_single_zero_volume_as_warning(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        self.assertEqual(
+            classify_market_activity([(161, 161, 161, 161, 0)]),
+            "ZERO_VOLUME",
+        )
+
+    def test_market_activity_does_not_flag_changing_zero_volume_prices(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        history = [
+            (161, 162, 160, 161, 0),
+            (162, 163, 161, 162, 0),
+            (163, 164, 162, 163, 0),
+        ]
+        self.assertEqual(classify_market_activity(history), "ZERO_VOLUME")
+
+    def test_market_activity_returns_normal_for_positive_volume(self):
+        from src.data_quality.ohlcv import classify_market_activity
+
+        history = [
+            (161, 162, 160, 161, 0),
+            (162, 164, 161, 163, 1200),
+        ]
+        self.assertEqual(classify_market_activity(history), "NORMAL")
+
     def test_estimated_value_uses_shares(self):
         self.assertEqual(estimate_traded_value(1000, 100), 100000)
 
