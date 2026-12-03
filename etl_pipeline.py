@@ -622,6 +622,13 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
             if close <= 0:
                 continue
 
+            # Serialize concurrent phase-history writers for this ticker until
+            # the surrounding transaction commits or rolls back.
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                (f"phase_history:{ticker}",),
+            )
+
             cur.execute("""
                 SELECT id, phase, phase_start
                 FROM phase_history
