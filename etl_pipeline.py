@@ -52,11 +52,29 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 def get_conn():
-    """Buat koneksi baru ke Neon PostgreSQL."""
-    url = os.getenv("DATABASE_URL")
-    if not url:
-        raise EnvironmentError("DATABASE_URL tidak ditemukan di .env")
-    return psycopg2.connect(url)
+    """Connect only to the explicitly named staging database."""
+    url = os.getenv("STAGING_DATABASE_URL")
+    expected_name = os.getenv("STAGING_DATABASE_NAME")
+    if not url or not expected_name:
+        raise EnvironmentError(
+            "STAGING_DATABASE_URL dan STAGING_DATABASE_NAME wajib diatur; "
+            "DATABASE_URL tidak digunakan oleh pipeline ini."
+        )
+    conn = psycopg2.connect(url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_database()")
+            actual_name = cur.fetchone()[0]
+        if actual_name != expected_name:
+            raise RuntimeError(
+                f"Database guard menolak koneksi: database aktual '{actual_name}' "
+                f"berbeda dari STAGING_DATABASE_NAME '{expected_name}'."
+            )
+        logger.info("Database staging terverifikasi: %s", actual_name)
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 # =============================================================================
@@ -278,6 +296,63 @@ def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[in
     return len(rows), rejected, saved_tickers
 
 
+def load_ohlcv_from_db(
+    conn,
+    tickers: list[str],
+    trade_date: date,
+    lookback_days: int = 190,
+) -> dict[str, pd.DataFrame]:
+    """Read persisted OHLCV through trade_date and rebuild the screener features.
+
+    This function is read-only. Yahoo Finance is not called here.
+    A 190-calendar-day window approximates the existing six-month fetch horizon
+    while allowing for weekends and exchange holidays.
+    """
+    from src.data_fetcher.yfinance_fetcher import _process_df
+
+    normalized = sorted({str(t).strip().upper() for t in tickers if str(t).strip()})
+    if not normalized:
+        return {}
+
+    start_date = trade_date - timedelta(days=lookback_days)
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT stock_code, trade_date, open_price, high_price, low_price,
+                   close_price, volume
+            FROM public.daily_ohlcv
+            WHERE stock_code = ANY(%s)
+              AND trade_date BETWEEN %s AND %s
+            ORDER BY stock_code, trade_date
+        """, (normalized, start_date, trade_date))
+        rows = cur.fetchall()
+
+    grouped: dict[str, list[tuple]] = {}
+    for stock_code, observed_date, op, hi, lo, close, volume in rows:
+        grouped.setdefault(str(stock_code).strip().upper(), []).append(
+            (observed_date, op, hi, lo, close, volume)
+        )
+
+    result: dict[str, pd.DataFrame] = {}
+    for ticker, observations in grouped.items():
+        frame = pd.DataFrame(
+            [
+                {"Open": op, "High": hi, "Low": lo, "Close": close, "Volume": volume}
+                for _day, op, hi, lo, close, volume in observations
+            ],
+            index=pd.to_datetime([item[0] for item in observations]),
+        )
+        frame.index.name = "Date"
+        processed = _process_df(frame)
+        if processed is not None and not processed.empty:
+            result[ticker] = processed
+
+    logger.info(
+        "OHLCV DB loaded: %s/%s ticker, window %s..%s",
+        len(result), len(normalized), start_date, trade_date,
+    )
+    return result
+
+
 def assess_recent_market_activity(
     conn,
     tickers: list[str],
@@ -422,6 +497,7 @@ def _num(v):
 def run_screener_and_save(
     conn, tickers: list[str], trade_date: date,
     activity_statuses: dict[str, str] | None = None,
+    ohlcv_data: dict[str, pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
     """
     Jalankan screener ADMD dari v1, simpan hasilnya ke screening_results.
@@ -435,7 +511,10 @@ def run_screener_and_save(
         logger.error("Tidak bisa import screener — pastikan path benar")
         return pd.DataFrame()
 
-    df = run_all(tickers=tickers, use_cache=False, save_output=False, as_of_date=trade_date)
+    df = run_all(
+        tickers=tickers, use_cache=False, save_output=False,
+        as_of_date=trade_date, ohlcv_data=ohlcv_data,
+    )
     df = one_signal_per_ticker(df)    
     df = _wyckoff_only(df)
     if df.empty:
@@ -684,9 +763,18 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
                 flagged,
             )
 
-        # Step 3 — Screen only symbols with a validated bar for this date.
+        # Step 3 — Read the persisted database rows; do not download OHLCV again.
+        screening_ohlcv = load_ohlcv_from_db(conn, valid_tickers, trade_date)
+        db_tickers = sorted(screening_ohlcv)
+        if not db_tickers:
+            raise RuntimeError(
+                f"Tidak ada histori OHLCV yang cukup di daily_ohlcv sampai {trade_date}; "
+                "screening dibatalkan agar tidak memakai cache/Yahoo sebagai fallback."
+            )
         df_result = run_screener_and_save(
-            conn, valid_tickers, trade_date, activity_statuses=activity_statuses
+            conn, db_tickers, trade_date,
+            activity_statuses=activity_statuses,
+            ohlcv_data=screening_ohlcv,
         )
 
         # Attach diagnostic status to the in-memory screening result for downstream
