@@ -121,6 +121,73 @@ class TestOHLCVQuality(unittest.TestCase):
         ]
         self.assertEqual(classify_market_activity(history), "NORMAL")
 
+    def test_etl_market_activity_diagnostic_is_read_only_and_flags_flat_zero_volume(self):
+        from etl_pipeline import assess_recent_market_activity
+
+        rows = [
+            ("PTPP", date(2026, 12, 1), 161, 161, 161, 161, 0),
+            ("PTPP", date(2026, 12, 2), 161, 161, 161, 161, 0),
+            ("PTPP", date(2026, 12, 3), 161, 161, 161, 161, 0),
+            ("BBCA", date(2026, 12, 3), 9000, 9100, 8950, 9050, 1200),
+        ]
+
+        class Cursor:
+            def __init__(self):
+                self.query = None
+                self.params = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def execute(self, query, params):
+                self.query = query
+                self.params = params
+
+            def fetchall(self):
+                return rows
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.commits = 0
+                self.rollbacks = 0
+
+            def cursor(self):
+                return self.cur
+
+            def commit(self):
+                self.commits += 1
+
+            def rollback(self):
+                self.rollbacks += 1
+
+        conn = Connection()
+        statuses = assess_recent_market_activity(
+            conn, ["PTPP", "BBCA"], date(2026, 12, 3)
+        )
+
+        self.assertEqual(statuses["PTPP"], "POSSIBLE_SUSPENSION")
+        self.assertEqual(statuses["BBCA"], "NORMAL")
+        self.assertIn("ROW_NUMBER()", conn.cur.query)
+        self.assertEqual(conn.cur.params, (["BBCA", "PTPP"], date(2026, 12, 3)))
+        self.assertEqual(conn.commits, 0)
+        self.assertEqual(conn.rollbacks, 0)
+
+    def test_etl_market_activity_diagnostic_handles_empty_ticker_list(self):
+        from etl_pipeline import assess_recent_market_activity
+
+        class Connection:
+            def cursor(self):
+                raise AssertionError("No query should run for an empty ticker list")
+
+        self.assertEqual(
+            assess_recent_market_activity(Connection(), [], date(2026, 12, 3)),
+            {},
+        )
+
     def test_estimated_value_uses_shares(self):
         self.assertEqual(estimate_traded_value(1000, 100), 100000)
 
