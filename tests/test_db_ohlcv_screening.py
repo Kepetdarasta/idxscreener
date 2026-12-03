@@ -111,3 +111,36 @@ def test_get_conn_closes_connection_when_database_name_guard_fails():
         else:
             raise AssertionError("database-name mismatch must be rejected")
     assert conn.closed
+
+
+
+def test_screener_uses_supplied_ohlcv_without_importing_yahoo_fetcher():
+    from src.signals import screener
+
+    supplied = {
+        "BBRI": pd.DataFrame(
+            {"Open": [100, 101, 102, 103, 104], "High": [101, 102, 103, 104, 105],
+             "Low": [99, 100, 101, 102, 103], "Close": [100, 101, 102, 103, 104],
+             "Volume": [1000, 1100, 1200, 1300, 1400]},
+            index=pd.date_range("2026-11-26", periods=5, freq="D"),
+        )
+    }
+    seen = []
+
+    def detector(data):
+        seen.append(data)
+        return pd.DataFrame()
+
+    with patch.dict(screener.SIGNAL_FUNCS, {
+        "Akumulasi": detector,
+        "Distribusi": detector,
+        "Mark Up": detector,
+        "Mark Down": detector,
+    }):
+        result = screener.run_all(
+            tickers=["BBRI"], save_output=False, ohlcv_data=supplied
+        )
+
+    assert result.empty
+    assert len(seen) == 4
+    assert all(data["BBRI"] is supplied["BBRI"] for data in seen)
