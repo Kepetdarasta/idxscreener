@@ -318,14 +318,18 @@ def assess_recent_market_activity(
         rows = cur.fetchall()
 
     history = defaultdict(list)
-    for stock_code, _day, op, hi, lo, close, volume in rows:
-        history[str(stock_code).upper()].append((op, hi, lo, close, volume))
+    for stock_code, observation_date, op, hi, lo, close, volume in rows:
+        history[str(stock_code).upper()].append(
+            (observation_date, (op, hi, lo, close, volume))
+        )
 
     statuses = {}
     for ticker in normalized:
+        dated_observations = history.get(ticker, [])
         status = classify_market_activity(
-            history.get(ticker, []),
+            [values for _day, values in dated_observations],
             min_stale_sessions=min_stale_sessions,
+            observation_dates=[day for day, _values in dated_observations],
         )
         statuses[ticker] = status
         if status == "POSSIBLE_SUSPENSION":
