@@ -609,7 +609,11 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
     """
     logger.info(f"[4/4] Update phase history — {trade_date}")
 
-    df = _wyckoff_only(df_screening)
+    # Match the winner-selection rule used before screening_results is persisted.
+    # Without this, multiple ADMD detections for one ticker can produce different
+    # phases in screening_results and phase_history.
+    df = one_signal_per_ticker(df_screening)
+    df = _wyckoff_only(df)
     if df.empty:
         logger.info("       Tidak ada sinyal Wyckoff hari ini, fase aktif dibiarkan berjalan.")
         return
