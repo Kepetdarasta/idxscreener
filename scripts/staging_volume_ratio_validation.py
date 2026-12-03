@@ -89,14 +89,14 @@ def main() -> int:
                            volume AS latest_volume,
                            valid_ohlcv_rows, rolling_rows, avg_volume_20,
                            CASE
-                             WHEN trade_date IS NULL THEN NULL
+                             WHEN trade_date IS NULL OR trade_date < screen_date THEN NULL
                              WHEN rolling_rows < 5 THEN NULL
                              WHEN avg_volume_20 IS NULL OR avg_volume_20 <= 0 THEN NULL
                              ELSE volume::numeric / avg_volume_20
                            END AS recomputed_ratio,
                            CASE
                              WHEN trade_date IS NULL THEN 'NO_VALID_OHLCV'
-                             WHEN trade_date < screen_date THEN 'NO_SAME_DAY_OHLCV'
+                             WHEN trade_date < screen_date THEN 'STALE_PRIOR_DAY_OHLCV'
                              WHEN rolling_rows < 5 THEN 'INSUFFICIENT_VALID_ROWS'
                              WHEN avg_volume_20 IS NULL OR avg_volume_20 <= 0 THEN 'ZERO_OR_NULL_AVERAGE_VOLUME'
                              ELSE 'CALCULABLE'
@@ -150,7 +150,7 @@ def main() -> int:
                 latest AS (
                     SELECT stock_code, screen_date, volume_ratio,
                            trade_date, volume, rolling_rows, avg_volume_20,
-                           CASE WHEN rolling_rows >= 5 AND avg_volume_20 > 0
+                           CASE WHEN trade_date = screen_date AND rolling_rows >= 5 AND avg_volume_20 > 0
                                 THEN volume::numeric / avg_volume_20 END AS recomputed_ratio
                     FROM ranked
                     WHERE latest_rank = 1
@@ -161,6 +161,7 @@ def main() -> int:
                        volume_ratio
                 FROM latest
                 WHERE volume_ratio IS NULL AND recomputed_ratio IS NOT NULL
+                  AND trade_date = screen_date
                 ORDER BY screen_date DESC, stock_code
             """)
             calculable_null_rows = cur.fetchall()
@@ -202,7 +203,7 @@ def main() -> int:
                 latest AS (
                     SELECT stock_code, screen_date, volume_ratio,
                            trade_date, rolling_rows, avg_volume_20,
-                           CASE WHEN rolling_rows >= 5 AND avg_volume_20 > 0
+                           CASE WHEN trade_date = screen_date AND rolling_rows >= 5 AND avg_volume_20 > 0
                                 THEN volume::numeric / avg_volume_20 END AS recomputed_ratio
                     FROM ranked
                     WHERE latest_rank = 1
