@@ -83,6 +83,9 @@ class _Cursor:
     def execute(self, sql, params=None):
         self.statements.append((sql, params))
 
+    def fetchone(self):
+        return None
+
 
 class _Connection:
     def __init__(self):
@@ -157,4 +160,28 @@ def test_failed_detector_preserves_existing_screening_rows(monkeypatch):
         )
 
     assert conn.cur.statements == []
+    assert conn.commits == 0
+
+
+
+def test_phase_history_takes_transaction_scoped_advisory_lock_per_ticker():
+    import etl_pipeline
+
+    conn = _Connection()
+    signal = next(iter(etl_pipeline.SIGNAL_TO_PHASE))
+    frame = pd.DataFrame([{"ticker": "BBRI", "signal": signal, "close": 4200.0}])
+
+    etl_pipeline.update_phase_history(
+        conn, frame, pd.Timestamp("2026-12-02").date()
+    )
+
+    lock_calls = [
+        (sql, params)
+        for sql, params in conn.cur.statements
+        if "pg_advisory_xact_lock" in sql
+    ]
+    assert lock_calls == [
+        ("SELECT pg_advisory_xact_lock(hashtext(%s))", ("phase_history:BBRI",))
+    ]
+    assert any("INSERT INTO phase_history" in sql for sql, _ in conn.cur.statements)
     assert conn.commits == 0
