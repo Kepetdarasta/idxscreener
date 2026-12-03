@@ -508,9 +508,8 @@ def run_screener_and_save(
 
     try:
         from src.signals.screener import run_all
-    except ImportError:
-        logger.error("Tidak bisa import screener — pastikan path benar")
-        return pd.DataFrame()
+    except ImportError as exc:
+        raise RuntimeError("Tidak bisa import screener — proses screening dibatalkan") from exc
 
     df, detector_status = run_all(
         tickers=tickers, use_cache=False, save_output=False,
