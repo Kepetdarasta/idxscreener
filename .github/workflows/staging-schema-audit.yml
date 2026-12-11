@@ -1,0 +1,164 @@
+name: Staging Schema Audit (Encrypted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Confirm that this workflow may read the Neon STAGING database only"
+        required: true
+        type: choice
+        options:
+          - I_CONFIRM_STAGING
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-schema-audit
+  cancel-in-progress: false
+
+jobs:
+  export-schema:
+    name: Read-only schema export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Require explicit STAGING confirmation
+        shell: bash
+        env:
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRM_STAGING" != "I_CONFIRM_STAGING" ]]; then
+            echo "::error::Explicit STAGING confirmation is required."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 18 client
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error --location \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+          pg_dump --version
+          psql --version
+
+      - name: Configure a read-only Neon STAGING connection
+        shell: bash
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${STAGING_DATABASE_URL:-}" ]]; then
+            echo "::error::Repository secret STAGING_DATABASE_URL is not configured."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, parse_qs, unquote
+
+          raw = os.environ["STAGING_DATABASE_URL"]
+          parsed = urlsplit(raw)
+
+          if parsed.scheme not in ("postgres", "postgresql"):
+              raise SystemExit("STAGING_DATABASE_URL must use postgres:// or postgresql://")
+          if not parsed.hostname or not parsed.hostname.endswith(".neon.tech"):
+              raise SystemExit("Refusing connection: host is not a Neon endpoint.")
+          database = unquote(parsed.path.lstrip("/"))
+          if database != "neondb":
+              raise SystemExit("Refusing connection: database name must be neondb.")
+
+          query = parse_qs(parsed.query)
+          values = {
+              "PGHOST": parsed.hostname,
+              "PGPORT": str(parsed.port or 5432),
+              "PGDATABASE": database,
+              "PGUSER": unquote(parsed.username or ""),
+              "PGPASSWORD": unquote(parsed.password or ""),
+              "PGSSLMODE": "require",
+              "PGCONNECT_TIMEOUT": "15",
+              "PGAPPNAME": "idxscreener_schema_audit_readonly",
+              "PGOPTIONS": "-c default_transaction_read_only=on",
+          }
+          if not values["PGUSER"] or not values["PGPASSWORD"]:
+              raise SystemExit("STAGING_DATABASE_URL is missing username or password.")
+
+          if query.get("channel_binding", [""])[0] == "require":
+              values["PGCHANNELBINDING"] = "require"
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              for key, value in values.items():
+                  if "\n" in value or "\r" in value:
+                      raise SystemExit(f"Invalid newline in {key}.")
+                  env_file.write(f"{key}={value}\n")
+
+          # Mask the decoded password in case a later command accidentally prints it.
+          print(f"::add-mask::{values['PGPASSWORD']}")
+          PY
+
+      - name: Verify database identity and read-only mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(psql -X -v ON_ERROR_STOP=1 -Atc \
+            "SELECT current_database() || '|' || current_setting('transaction_read_only')")"
+          if [[ "$identity" != "neondb|on" ]]; then
+            echo "::error::Safety check failed. Expected neondb|on; received a different identity or mode."
+            exit 1
+          fi
+          echo "Database identity verified: neondb; transaction read-only: on."
+
+      - name: Export public schema only
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_dump \
+            --no-password \
+            --schema-only \
+            --no-owner \
+            --no-privileges \
+            --schema=public \
+            --format=plain \
+            --file=idxscreener_staging_schema.sql
+          test -s idxscreener_staging_schema.sql
+          echo "Schema-only export completed."
+
+      - name: Encrypt schema dump for public-repository artifact storage
+        shell: bash
+        env:
+          SCHEMA_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.SCHEMA_ARTIFACT_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SCHEMA_ARTIFACT_ENCRYPTION_KEY:-}" ]]; then
+            echo "::error::Repository secret SCHEMA_ARTIFACT_ENCRYPTION_KEY is not configured."
+            exit 1
+          fi
+          if [[ "${#SCHEMA_ARTIFACT_ENCRYPTION_KEY}" -lt 32 ]]; then
+            echo "::error::SCHEMA_ARTIFACT_ENCRYPTION_KEY must contain at least 32 characters."
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in idxscreener_staging_schema.sql \
+            -out idxscreener_staging_schema.sql.enc \
+            -pass env:SCHEMA_ARTIFACT_ENCRYPTION_KEY
+          rm -f idxscreener_staging_schema.sql
+          test -s idxscreener_staging_schema.sql.enc
+          echo "Encrypted schema artifact prepared."
+
+      - name: Upload encrypted schema artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: idxscreener-staging-schema-${{ github.run_number }}
+          path: idxscreener_staging_schema.sql.enc
+          if-no-files-found: error
+          retention-days: 2
