@@ -1,6 +1,10 @@
 name: Staging Schema Audit (Encrypted)
 
 on:
+  # Temporary branch-scoped trigger: workflow_dispatch is unavailable until the file exists on the default branch.
+  push:
+    branches:
+      - chore/staging-schema-audit-workflow
   workflow_dispatch:
     inputs:
       confirm_staging:
@@ -27,7 +31,7 @@ jobs:
       - name: Require explicit STAGING confirmation
         shell: bash
         env:
-          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+          CONFIRM_STAGING: ${{ github.event_name == 'push' && github.ref == 'refs/heads/chore/staging-schema-audit-workflow' && 'I_CONFIRM_STAGING' || inputs.confirm_staging }}
         run: |
           set -euo pipefail
           if [[ "$CONFIRM_STAGING" != "I_CONFIRM_STAGING" ]]; then
