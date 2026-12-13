@@ -344,6 +344,47 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "artifact checksum"):
             serialize_universe_audit_artifact(artifact)
 
+
+    def test_universe_audit_export_is_portable_and_verifiable(self):
+        from src.universe.artifact import build_universe_audit_artifact
+        from src.universe.export import (
+            build_universe_audit_export, validate_universe_audit_export,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        previous = build_directory_snapshot(
+            normalize_directory([{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+                                retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        current = build_directory_snapshot(
+            normalize_directory([
+                {"KodeEmiten": "AAA", "NamaEmiten": "PT A"},
+                {"KodeEmiten": "BBB", "NamaEmiten": "PT B"},
+            ], retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        artifact = build_universe_audit_artifact(previous, current)
+        export = build_universe_audit_export(artifact)
+        payload = validate_universe_audit_export(export)
+        self.assertTrue(export["filename"].endswith(".json"))
+        self.assertEqual(export["media_type"], "application/json; charset=utf-8")
+        self.assertEqual(len(payload.encode("utf-8")), export["byte_length"])
+
+    def test_universe_audit_export_rejects_modified_payload(self):
+        from src.universe.artifact import build_universe_audit_artifact
+        from src.universe.export import (
+            build_universe_audit_export, validate_universe_audit_export,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        snap = build_directory_snapshot(
+            normalize_directory([{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+                                retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        export = build_universe_audit_export(build_universe_audit_artifact(snap, snap))
+        export["payload"] += " "
+        with self.assertRaisesRegex(ValueError, "byte_length|checksum"):
+            validate_universe_audit_export(export)
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
