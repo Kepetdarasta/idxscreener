@@ -88,3 +88,27 @@ Pemeriksaan branch `chore/staging-schema-audit-workflow` menunjukkan:
 6. Sampai verifikasi selesai, pertahankan default LQ45 yang ada agar perilaku screening tidak berubah tanpa sengaja.
 
 Tidak ada perubahan pada konfigurasi runtime, ETL, atau database dalam addendum ini.
+
+
+## Addendum pemeriksaan halaman resmi (13 Desember 2026)
+
+Pemeriksaan ulang hasil indeks publik halaman resmi BEI "Daftar Saham" menunjukkan:
+- Halaman resmi dapat ditemukan pada URL yang tercantum di atas.
+- Hasil halaman yang terindeks menampilkan kolom Kode, Nama Perusahaan, Tanggal Pencatatan, Saham, dan Papan Pencatatan.
+- Tampilan hasil menyatakan "1 - 10 dari 944".
+- Contoh papan yang terlihat meliputi Utama, Pengembangan, dan Pemantauan Khusus; audit sebelumnya juga mencatat Akselerasi pada daftar papan.
+
+Sumber publik:
+- https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham
+
+Batas pemeriksaan:
+- Halaman tidak dapat dibuka langsung oleh pemeriksa pada sesi ini, sehingga hasil ini hanya memverifikasi metadata yang ditampilkan oleh indeks pencarian, bukan respons HTTP mentah atau seluruh 944 baris.
+- Pencarian publik tidak menghasilkan bukti yang cukup untuk mengonfirmasi kontrak endpoint JSON `GetCompanyProfiles` dan `GetCompanyProfilesDetail`. Kedua endpoint tetap berstatus BELUM DIVERIFIKASI.
+- Kolom "Saham" pada direktori menunjukkan jumlah saham, bukan klasifikasi eksplisit saham biasa atau preferen.
+- Jumlah 944 adalah hasil yang ditampilkan pada saat pemeriksaan dan tidak boleh dijadikan nilai konstan di parser atau validasi runtime.
+
+Keputusan:
+1. Halaman resmi dapat dipakai sebagai referensi inventaris dan nama kolom, tetapi belum sebagai bukti klasifikasi saham biasa.
+2. Jangan menambahkan HTTP fetcher berdasarkan endpoint sekunder yang belum diuji langsung.
+3. Tahap implementasi berikutnya harus menggunakan fixture respons mentah yang diperoleh dari akses resmi yang dapat direproduksi, lengkap dengan timestamp, URL, status HTTP, dan metadata pagination.
+4. Sebelum fixture tersedia, parser dan snapshot tetap hanya menerima input yang diberikan caller; tidak ada ingestion otomatis.
