@@ -54,7 +54,7 @@ The expanded read-only artifact confirms:
 - 0 RLS policies; RLS is disabled and not forced on all 8 public base tables.
 - 78 table-grant records were returned, including a `SELECT` grant to `dashboard_ro` on `daily_ohlcv`.
 
-The view definitions show that `v_active_phases` joins `phase_history` to `stocks` and looks up the latest `daily_ohlcv.close_price`; `v_screening_latest` joins `screening_results` to `stocks` and selects rows on the maximum screening date. Neither view definition references a `foreign_flow` object. The absence of a `foreign_flow` base table in this catalog therefore remains unresolved; it may be an external object/schema or an application mismatch and needs targeted query validation.
+The view definitions show that `v_active_phases` joins `phase_history` to `stocks` and looks up the latest `daily_ohlcv.close_price`; `v_screening_latest` joins `screening_results` to `stocks` and selects rows on the maximum screening date. Neither view definition references a `foreign_flow` object. The absence of a `foreign_flow` base table is expected under the project's earlier decision to defer Foreign Flow due to the lack of a reliable free data source. Do not create the table or fabricate values until a source and data contract are approved.
 
 The catalog query found no triggers/functions/policies in the inspected public scope. This is a snapshot, not proof that no relevant behavior exists in other schemas or external services. The artifact contains object definitions and grants; it does not include business row data.
 
@@ -84,7 +84,7 @@ The following checks compare the live STAGING catalog snapshot with SQL strings 
 | Runtime path | Query references | Catalog result | Assessment |
 |---|---|---|---|
 | `src/dashboard/db.py:get_latest_screening()` | `SELECT * FROM v_screening_latest` | View exists and exposes `risk_reward_ratio`; it does not expose `ff_net_3d`, `ff_net_5d`, `ff_net_20d`, `ff_net_today`, or `ff_value_today` described by the function docstring | Query itself is valid, but documented/expected result contract is stale or incomplete |
-| `get_screening_by_date()` | `screening_results.ff_net_3d/5d/20d` | These columns are absent from `screening_results` | **Confirmed SQL failure** if this path is called |
+| `get_screening_by_date()` | `screening_results.ff_net_3d/5d/20d` | These columns are absent from `screening_results` | **Deferred feature dependency (expected):** Foreign Flow was intentionally not implemented because a reliable free data source was unavailable. The Streamlit path must be disabled/guarded or clearly marked unavailable until a source is approved |
 | `get_active_phases()` | `SELECT * FROM v_active_phases` | View exists; it does not expose `ff_net_cumulative` described by the function docstring | Query itself is valid; consumer contract needs review |
 | `get_phase_history()` | `phase_history.ff_net_cumulative` | Column absent from `phase_history` | **Confirmed SQL failure** if this path is called |
 | `get_foreign_flow()` | `FROM foreign_flow`, column `foreign_net_value` | No `foreign_flow` relation appears in the inspected public tables/views | **Confirmed SQL failure** unless the deployed app uses a different schema/search path or an external compatibility layer |
@@ -93,7 +93,7 @@ The following checks compare the live STAGING catalog snapshot with SQL strings 
 | `web/lib/swing.ts:getSwingTrades()` | `swing_trades` and its selected columns | Table and selected columns exist | Compatible with inspected catalog |
 | `etl_pipeline.py` | Writes to `stocks`, `daily_ohlcv`, `screening_results`, `phase_history`, `etl_log` | Core target tables/columns exist; `screening_results` also has additional technical fields | No missing target identified in reviewed path; write behavior was not executed |
 
-The Streamlit app source calls `get_foreign_flow()` for the selected stock and calls `get_phase_history()` for its timeline. Therefore the missing relation/column findings are not merely unused helper functions: the corresponding UI paths are wired into `src/dashboard/app.py`. The Streamlit dashboard is at risk of displaying query errors in these sections against the inspected STAGING schema.
+The Streamlit app source calls `get_foreign_flow()` for the selected stock and calls `get_phase_history()` for its timeline. The missing `foreign_flow` relation is an expected deferred feature, not an accidental schema defect: the project owner confirmed that Foreign Flow was intentionally not implemented because no reliable free data source could be found. The current UI call is nevertheless an integration risk if it attempts the unavailable query; it should be guarded or explicitly display “data not available / feature not implemented” until a source is approved. Separately, the missing `ff_net_*` and `ff_net_cumulative` columns are also not evidence that the database should be populated with synthetic zeros. Keep these values NULL/unavailable and do not fabricate market data.
 
 The Next.js website paths reviewed (`web/lib/data.ts` and `web/lib/swing.ts`) align with the inspected catalog for the selected queries. This does not certify every route or every SQL statement in the repository.
 
@@ -264,3 +264,8 @@ No migration SQL is approved by this document. When migrations are later propose
 ## 9. Current decision
 
 Proceed with **Phase 0: complete read-only catalog and schema/application reconciliation**. Do not create physical tables or run migrations yet. The next deliverable should be a verified object inventory and a query-to-schema compatibility matrix, followed by a migration plan only after the gaps are closed.
+
+
+## 10. Owner clarification — Foreign Flow deferred
+
+On 2026-12-13, the project owner reconfirmed that Foreign Flow was intentionally not implemented from the beginning because a reliable free source could not be obtained. Audit classification is therefore **DEFERRED / NOT IMPLEMENTED BY DESIGN**, not missing-table defect. No `foreign_flow` table, `ff_net_*` fields, synthetic zero values, or substitute estimates should be introduced merely to satisfy existing dashboard queries. The Streamlit UI should treat the feature as unavailable and avoid executing queries against a nonexistent relation. Reconsider implementation only after the data source, coverage, units, licensing/usage rights, update frequency, and provenance are verified.
