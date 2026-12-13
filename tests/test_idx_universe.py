@@ -52,15 +52,26 @@ class IdxUniverseParserTests(unittest.TestCase):
         })
         self.assertEqual(len(rows), 1)
 
-    def test_rejects_records_total_mismatch(self):
-        with self.assertRaisesRegex(ValueError, "recordsTotal mismatch"):
+    def test_accepts_paginated_directory_response(self):
+        rows = extract_directory_rows({
+            "start": 0,
+            "length": 1,
+            "recordsTotal": 944,
+            "recordsFiltered": 944,
+            "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+        })
+        self.assertEqual(len(rows), 1)
+
+    def test_rejects_page_beyond_records_total(self):
+        with self.assertRaisesRegex(ValueError, "page exceeds recordsTotal"):
             extract_directory_rows({
+                "start": 2,
                 "recordsTotal": 2,
                 "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
             })
 
-    def test_rejects_non_integer_records_total(self):
-        with self.assertRaisesRegex(ValueError, "recordsTotal must be an integer"):
+    def test_rejects_non_integer_pagination_metadata(self):
+        with self.assertRaisesRegex(ValueError, "pagination metadata"):
             extract_directory_rows({
                 "recordsTotal": "unknown",
                 "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
