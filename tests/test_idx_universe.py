@@ -1,0 +1,62 @@
+import unittest
+from datetime import datetime, timezone
+
+from src.universe.idx_universe import extract_directory_rows, normalize_directory
+
+
+class IdxUniverseParserTests(unittest.TestCase):
+    def test_normalizes_directory_metadata_and_fails_closed_on_security_type(self):
+        rows = normalize_directory(
+            {"data": [{
+                "KodeEmiten": " abcd ",
+                "NamaEmiten": "PT Contoh Tbk",
+                "TanggalPencatatan": "2020-01-02",
+                "JumlahSaham": 1000000,
+                "PapanPencatatan": "Utama",
+            }]},
+            retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        )
+        self.assertEqual(rows[0]["stock_code"], "ABCD")
+        self.assertEqual(rows[0]["stock_name"], "PT Contoh Tbk")
+        self.assertEqual(rows[0]["listing_board"], "Utama")
+        self.assertIsNone(rows[0]["instrument_type"])
+        self.assertEqual(rows[0]["instrument_type_status"], "REVIEW_REQUIRED")
+        self.assertEqual(rows[0]["listing_status"], "UNVERIFIED")
+        self.assertEqual(rows[0]["price_data_status"], "NOT_CHECKED")
+
+    def test_accepts_direct_list(self):
+        self.assertEqual(extract_directory_rows([{"Kode": "ABCD"}]), [{"Kode": "ABCD"}])
+
+    def test_rejects_empty_response(self):
+        with self.assertRaises(ValueError):
+            normalize_directory({"data": []})
+
+    def test_rejects_unknown_response_envelope(self):
+        with self.assertRaises(ValueError):
+            normalize_directory({"items": [{"Kode": "ABCD"}]})
+
+    def test_rejects_missing_code_or_name(self):
+        with self.assertRaises(ValueError):
+            normalize_directory([{"KodeEmiten": "ABCD"}])
+
+    def test_rejects_duplicate_issuer_codes(self):
+        with self.assertRaises(ValueError):
+            normalize_directory([
+                {"KodeEmiten": "ABCD", "NamaEmiten": "PT A"},
+                {"KodeEmiten": "abcd", "NamaEmiten": "PT A"},
+            ])
+
+    def test_rejects_non_object_rows(self):
+        with self.assertRaises(ValueError):
+            normalize_directory([{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}, "bad"])
+
+    def test_rejects_naive_retrieval_timestamp(self):
+        with self.assertRaises(ValueError):
+            normalize_directory(
+                [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+                retrieved_at=datetime(2026, 12, 13),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
