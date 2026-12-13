@@ -144,6 +144,52 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_directory([{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}, "bad"])
 
+
+    def test_pipeline_assembles_normalizes_and_builds_snapshot(self):
+        from src.universe.pipeline import build_snapshot_from_directory_pages
+
+        retrieved_at = datetime(2026, 12, 13, 11, 0, tzinfo=timezone.utc)
+        pages = [
+            {"start": 0, "recordsTotal": 2, "recordsFiltered": 2,
+             "data": [
+                 {"KodeEmiten": "AAA", "NamaEmiten": "PT A", "EfekEmiten_Saham": True},
+             ]},
+            {"start": 1, "recordsTotal": 2, "recordsFiltered": 2,
+             "data": [
+                 {"KodeEmiten": "BBB", "NamaEmiten": "PT B", "EfekEmiten_Saham": False},
+             ]},
+        ]
+        snapshot = build_snapshot_from_directory_pages(
+            pages,
+            source_url="https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham",
+            retrieved_at=retrieved_at,
+        )
+        self.assertEqual(snapshot["record_count"], 2)
+        self.assertEqual([r["stock_code"] for r in snapshot["records"]], ["AAA", "BBB"])
+        self.assertEqual(snapshot["records"][0]["source_retrieved_at"], retrieved_at.isoformat())
+        self.assertTrue(all(r["instrument_type"] is None for r in snapshot["records"]))
+        self.assertTrue(all(r["instrument_type_status"] == "REVIEW_REQUIRED" for r in snapshot["records"]))
+        self.assertEqual(snapshot["records_sha256"], build_snapshot_from_directory_pages(
+            pages,
+            source_url="https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham",
+            retrieved_at=retrieved_at,
+        )["records_sha256"])
+
+    def test_pipeline_rejects_incomplete_pages(self):
+        from src.universe.pipeline import build_snapshot_from_directory_pages
+
+        with self.assertRaisesRegex(ValueError, "not contiguous"):
+            build_snapshot_from_directory_pages(
+                [
+                    {"start": 0, "recordsTotal": 2, "recordsFiltered": 2,
+                     "data": [{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}]},
+                    {"start": 2, "recordsTotal": 2, "recordsFiltered": 2,
+                     "data": [{"KodeEmiten": "BBB", "NamaEmiten": "PT B"}]},
+                ],
+                source_url="https://www.idx.co.id/example",
+                retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+            )
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
