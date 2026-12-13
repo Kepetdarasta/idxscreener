@@ -385,6 +385,42 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "byte_length|checksum"):
             validate_universe_audit_export(export)
 
+
+    def test_official_directory_capture_manifest_is_verifiable(self):
+        from src.universe.capture import (
+            build_directory_capture_manifest, validate_directory_capture_manifest,
+        )
+
+        stamp = datetime(2026, 12, 13, 11, 0, tzinfo=timezone.utc)
+        pages = [{
+            "start": 0, "recordsTotal": 1, "recordsFiltered": 1,
+            "data": [{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+        }]
+        manifest = build_directory_capture_manifest(
+            pages,
+            source_url="https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham",
+            retrieved_at=stamp,
+            http_status=200,
+            content_type="application/json; charset=utf-8",
+        )
+        validate_directory_capture_manifest(manifest)
+        self.assertEqual(manifest["record_count"], 1)
+        self.assertEqual(manifest["page_count"], 1)
+
+    def test_official_directory_capture_rejects_unverified_source_metadata(self):
+        from src.universe.capture import build_directory_capture_manifest
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        pages = [{
+            "start": 0, "recordsTotal": 1, "recordsFiltered": 1,
+            "data": [{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+        }]
+        with self.assertRaisesRegex(ValueError, "official HTTPS IDX host"):
+            build_directory_capture_manifest(
+                pages, source_url="https://example.com/data", retrieved_at=stamp,
+                http_status=200, content_type="application/json",
+            )
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
