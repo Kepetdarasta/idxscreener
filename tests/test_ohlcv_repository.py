@@ -24,6 +24,13 @@ def bars(dates, volumes):
 
 
 class SharedOhlcvPolicyTests(unittest.TestCase):
+    def test_derived_columns_are_preserved(self):
+        frame = bars(["2026-12-10"], [100])
+        frame["change_5d"] = [0.03]
+        result = normalize_bars({"ABCD": frame})
+        self.assertIn("change_5d", result["ABCD"].columns)
+        self.assertEqual(float(result["ABCD"]["change_5d"].iloc[0]), 0.03)
+
     def test_zero_volume_raw_bar_is_preserved(self):
         raw = normalize_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
         self.assertEqual(len(raw["ABCD"]), 2)
