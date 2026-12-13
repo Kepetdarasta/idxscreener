@@ -293,3 +293,55 @@ On 2026-12-13, the project owner reconfirmed that Foreign Flow was intentionally
 The code review on 2026-12-13 confirms that the agreed Policy A is a requirement, not a fully implemented behavior. The next implementation should preserve zero-volume raw bars while deriving indicator-session frames that exclude volume <= 0, and should require exact screening-date bars with volume > 0 before any stock is eligible. The same gate must be used by ADMD and Swing; a missing date must exclude the stock from that day's screening without deactivating it in the master.
 
 The agreed full ordinary-share universe is also not implemented in the reviewed code. The current default is LQ45 and the expected `data/universe/stocks_master.csv` is absent from the inspected branch tree. Do not switch the default to an invented or incomplete ticker list. First identify an authoritative, maintainable IDX ordinary-share master source, including board, instrument type, listing/delisting status, and effective dates.
+
+
+## 12. Shared OHLCV implementation contract (design proposal; no code or DB changes)
+
+The implementation should centralize data normalization and policy enforcement in a reusable Python module, for example `src/data/ohlcv_repository.py`. The exact module path can be adjusted to match the repository layout, but all consumers must use the same behavior.
+
+### Required operations
+
+- `load_history(tickers, start_date=None, end_date=None, source="neon")`: load normalized raw bars for the requested securities/date range.
+- `normalize_bars(data)`: normalize dates/timezones, numeric OHLCV types, sort ascending, reject duplicate security/date keys and invalid OHLC rows.
+- `build_indicator_sessions(raw_bars)`: return a separate frame containing only valid active sessions with `volume > 0`; never mutate or delete raw zero-volume bars.
+- `get_screening_universe(as_of_date)`: resolve the approved ordinary-share universe snapshot for that date; must not default silently to LQ45.
+- `get_eligible_bars(raw_bars, screening_date)`: include a security only if it has a valid bar exactly on the screening date and that bar has `volume > 0`.
+
+### Non-negotiable invariants
+
+1. Raw-history retention and indicator-session selection are separate operations.
+2. Zero-volume rows remain stored in raw history but never count as indicator sessions.
+3. Screening eligibility is evaluated against the exact requested date, not merely the most recent available date.
+4. The exact-date eligibility row must have positive volume and valid positive OHLC prices.
+5. A missing/zero-volume bar excludes the security from that day's screening only; it must not deactivate the security master record.
+6. All date comparisons use normalized exchange-local trade dates; no timezone conversion may shift a bar to an adjacent date.
+7. ADMD, Swing, backtests, and scheduled ETL must consume the same repository and eligibility rules.
+8. If data is missing or stale, the run must report it as unavailable/ineligible; it must not relabel an older bar as the requested date.
+9. Yahoo Finance `value` and `frequency` placeholders remain unavailable/NULL in analytical semantics; zero placeholders must not be presented as observed transaction data.
+
+### Minimum automated test matrix
+
+| Test | Input | Expected result |
+|---|---|---|
+| Preserve zero-volume raw bar | Valid OHLC, volume 0 | Raw bar retained |
+| Exclude zero-volume indicator session | Valid OHLC, volume 0 | Not present in indicator-session frame |
+| Include active session | Valid OHLC, volume > 0 | Included in indicator-session frame |
+| Exact date required | Last bar before screening date | Security ineligible |
+| Exact date with zero volume | Bar exists on screening date, volume 0 | Security ineligible |
+| Exact date with positive volume | Valid bar on screening date, volume > 0 | Security eligible |
+| Invalid price | Any OHLC <= 0 or invalid | Bar rejected from eligibility and indicators; raw source issue logged |
+| Duplicate date | Two bars for same security/date | Deterministic validation failure or explicit deduplication policy; never double-count |
+| Missing candle does not deactivate | Master active, no bar on date | Master remains active; excluded from that day's screen |
+| Historical as-of | Data exists after requested date | Future bars excluded before indicator calculation |
+| Cross-consumer consistency | Same fixture sent to ADMD and Swing | Same eligible security set |
+
+### Implementation sequencing
+
+1. Add pure normalization/eligibility functions and unit tests; no database changes.
+2. Add adapter for existing Yahoo cache and Neon reads; do not remove existing paths until parity tests pass.
+3. Route ADMD through the shared functions and verify exact-date behavior.
+4. Route Swing through the same functions and verify the same eligible set.
+5. Update ETL to use the shared eligibility result before screening writes; preserve raw ingestion behavior.
+6. Run tests in GitHub Actions and perform read-only comparison against STAGING data. Any write/backfill requires separate approval.
+
+This proposal does not authorize implementation against production or any database migration.
