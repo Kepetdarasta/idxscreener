@@ -10,9 +10,9 @@
 
 ## 1. Scope and safety boundaries
 
-The audit covers the available STAGING schema metadata artifact and selected application/ETL files in the repository. The successful metadata workflow verified database `neondb` in read-only mode and uploaded artifact `idxscreener-staging-schema-metadata-3` (3,132 bytes; run ID `49048738245`).
+The audit covers the available STAGING schema metadata artifact and selected application/ETL files in the repository. The successful metadata workflows verified database `neondb` in read-only mode. The expanded catalog snapshot is artifact `idxscreener-staging-schema-metadata-5` (4,198 bytes; run ID `49050723646`; generated `2026-12-13T01:22:52Z`).
 
-The metadata report describes public base tables, columns, constraints, and indexes. It does **not** establish the complete database definition: views, materialized views, triggers, functions, sequences, policies/RLS, grants, extensions, and all dependencies have not yet been inventoried.
+The expanded metadata report inventories public base tables, columns, constraints, indexes, views, materialized views, triggers, functions, sequences, RLS flags/policies, grants, and extensions. SQL-level dependency mapping and runtime query compatibility are still outstanding.
 
 Safety rules:
 - STAGING only for all future inspection and validation.
@@ -43,7 +43,22 @@ Tables observed:
 
 The snapshot includes `stocks.board`, `stocks.is_liquid`, and `stocks.liquidity_rank`. These were not found in the checked-in `schema_v2.sql` file inspected during this audit.
 
-### 2.2 Application/code observations
+### 2.2 Expanded live catalog snapshot (2026-12-13)
+
+The expanded read-only artifact confirms:
+- 8 public base tables and 91 columns.
+- 71 constraints and 29 indexes.
+- 2 ordinary views: `v_active_phases` and `v_screening_latest`.
+- 0 materialized views, 0 triggers, and 0 public-schema functions returned by the catalog query.
+- 6 sequences and the `plpgsql` extension.
+- 0 RLS policies; RLS is disabled and not forced on all 8 public base tables.
+- 78 table-grant records were returned, including a `SELECT` grant to `dashboard_ro` on `daily_ohlcv`.
+
+The view definitions show that `v_active_phases` joins `phase_history` to `stocks` and looks up the latest `daily_ohlcv.close_price`; `v_screening_latest` joins `screening_results` to `stocks` and selects rows on the maximum screening date. Neither view definition references a `foreign_flow` object. The absence of a `foreign_flow` base table in this catalog therefore remains unresolved; it may be an external object/schema or an application mismatch and needs targeted query validation.
+
+The catalog query found no triggers/functions/policies in the inspected public scope. This is a snapshot, not proof that no relevant behavior exists in other schemas or external services. The artifact contains object definitions and grants; it does not include business row data.
+
+### 2.3 Application/code observations
 
 The following observations are based on the files inspected in the repository, not on assumptions about uninspected code:
 
@@ -62,7 +77,7 @@ The following observations are based on the files inspected in the repository, n
 | Foreign flow | A dashboard query was observed referencing `foreign_flow` and flow-related columns | Metadata snapshot does not list a `foreign_flow` base table; exact runtime compatibility remains unverified |
 | Broker/fundamental/SMC | No complete implementation was established in the files inspected | Mark as not yet verified/implemented, not as definitively absent from the entire repository |
 
-### 2.3 Agreed business/data policies
+### 2.4 Agreed business/data policies
 
 These are project requirements already agreed and must be treated as acceptance criteria:
 1. Universe is all listed ordinary shares across IDX boards (Main, Development, New Economy, Acceleration), not only LQ45.
@@ -90,7 +105,7 @@ These are project requirements already agreed and must be treated as acceptance 
 | G-11 | Portfolio ledger not present in inspected model | Swing tracker is signal-derived | Separate simulated trade history from actual portfolio transactions/positions |
 | G-12 | Data freshness visibility incomplete | Historical audit showed per-stock date divergence; current state not refreshed here | Build per-symbol latest date, volume, lag, and ingestion status checks |
 | G-13 | Data source semantics | Yahoo Finance ingestion writes `value` and `frequency` as zero in inspected ETL | Do not interpret these fields as observed market value/frequency; document as unavailable placeholders |
-| G-14 | Schema metadata scope incomplete | Current artifact is tables/columns/constraints/indexes | Extend read-only audit to views, triggers, functions, sequences, RLS/policies, grants, extensions |
+| G-14 | Runtime dependency mapping incomplete | Expanded artifact inventories catalog objects, but not every SQL query/dependency across the application | Map all runtime SQL and validate query-to-object compatibility, including foreign-flow references |
 
 ## 4. Proposed logical architecture (not physical DDL)
 
@@ -159,12 +174,12 @@ If the market is closed, the run must be marked as non-session/skipped rather th
 ## 6. Recommended phased delivery
 
 ### Phase 0 — Complete read-only catalog and reconciliation
-1. Extend metadata audit for views/materialized views, functions, triggers, sequences, RLS/policies, grants, extensions, and dependencies.
+1. ~~Extend metadata audit for views/materialized views, functions, triggers, sequences, RLS/policies, grants, and extensions.~~ Completed in artifact `idxscreener-staging-schema-metadata-5`.
 2. Inventory every SQL migration and every runtime query in the application/ETL.
 3. Produce a canonical current-schema map and compatibility matrix.
-4. Identify the exact definition of `v_screening_latest` and all foreign-flow references.
+4. Validate the exact definition and consumers of `v_screening_latest`, and resolve all foreign-flow references.
 
-**Exit criteria:** every live object and application dependency is mapped; no unresolved schema mismatch is silently assumed away.
+**Exit criteria:** catalog inventory is complete for the inspected public scope, every live object and application dependency is mapped, and no unresolved schema mismatch is silently assumed away. Catalog inventory is complete for this snapshot; application dependency mapping remains in progress.
 
 ### Phase 1 — Shared OHLCV and Policy A
 1. Design shared repository API.
