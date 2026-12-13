@@ -1,7 +1,6 @@
-name: Staging Schema Audit (Encrypted)
+name: Staging Schema Metadata Audit
 
 on:
-  # Temporary branch-scoped trigger: workflow_dispatch is unavailable until the file exists on the default branch.
   push:
     branches:
       - chore/staging-schema-audit-workflow
@@ -22,8 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  export-schema:
-    name: Read-only schema export
+  schema-metadata:
+    name: Read-only schema metadata report
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -53,7 +52,6 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y postgresql-client-18
-          pg_dump --version
           psql --version
 
       - name: Configure a read-only Neon STAGING connection
@@ -91,22 +89,19 @@ jobs:
               "PGPASSWORD": unquote(parsed.password or ""),
               "PGSSLMODE": "require",
               "PGCONNECT_TIMEOUT": "15",
-              "PGAPPNAME": "idxscreener_schema_audit_readonly",
+              "PGAPPNAME": "idxscreener_schema_metadata_readonly",
               "PGOPTIONS": "-c default_transaction_read_only=on",
           }
           if not values["PGUSER"] or not values["PGPASSWORD"]:
               raise SystemExit("STAGING_DATABASE_URL is missing username or password.")
-
           if query.get("channel_binding", [""])[0] == "require":
               values["PGCHANNELBINDING"] = "require"
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
-                  if "\n" in value or "\r" in value:
+                  if "\\n" in value or "\\r" in value:
                       raise SystemExit(f"Invalid newline in {key}.")
-                  env_file.write(f"{key}={value}\n")
-
-          # Mask the decoded password in case a later command accidentally prints it.
+                  env_file.write(f"{key}={value}\\n")
           print(f"::add-mask::{values['PGPASSWORD']}")
           PY
 
@@ -117,52 +112,94 @@ jobs:
           identity="$(psql -X -v ON_ERROR_STOP=1 -Atc \
             "SELECT current_database() || '|' || current_setting('transaction_read_only')")"
           if [[ "$identity" != "neondb|on" ]]; then
-            echo "::error::Safety check failed. Expected neondb|on; received a different identity or mode."
+            echo "::error::Safety check failed. Expected neondb|on."
             exit 1
           fi
           echo "Database identity verified: neondb; transaction read-only: on."
 
-      - name: Export public schema only
+      - name: Generate schema metadata report (no table data)
         shell: bash
         run: |
           set -euo pipefail
-          pg_dump \
-            --no-password \
-            --schema-only \
-            --no-owner \
-            --no-privileges \
-            --schema=public \
-            --format=plain \
-            --file=idxscreener_staging_schema.sql
-          test -s idxscreener_staging_schema.sql
-          echo "Schema-only export completed."
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
 
-      - name: Encrypt schema dump for public-repository artifact storage
-        shell: bash
-        env:
-          SCHEMA_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.SCHEMA_ARTIFACT_ENCRYPTION_KEY }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${SCHEMA_ARTIFACT_ENCRYPTION_KEY:-}" ]]; then
-            echo "::error::Repository secret SCHEMA_ARTIFACT_ENCRYPTION_KEY is not configured."
-            exit 1
-          fi
-          if [[ "${#SCHEMA_ARTIFACT_ENCRYPTION_KEY}" -lt 32 ]]; then
-            echo "::error::SCHEMA_ARTIFACT_ENCRYPTION_KEY must contain at least 32 characters."
-            exit 1
-          fi
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
-            -in idxscreener_staging_schema.sql \
-            -out idxscreener_staging_schema.sql.enc \
-            -pass env:SCHEMA_ARTIFACT_ENCRYPTION_KEY
-          rm -f idxscreener_staging_schema.sql
-          test -s idxscreener_staging_schema.sql.enc
-          echo "Encrypted schema artifact prepared."
+          query = r"""
+          SELECT jsonb_pretty(jsonb_build_object(
+            'database', current_database(),
+            'generated_at', now(),
+            'tables', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', c.table_schema,
+                'table', c.table_name,
+                'columns', (
+                  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                    'name', col.column_name,
+                    'type', col.data_type,
+                    'udt_name', col.udt_name,
+                    'nullable', col.is_nullable,
+                    'default', col.column_default,
+                    'ordinal', col.ordinal_position
+                  ) ORDER BY col.ordinal_position), '[]'::jsonb)
+                  FROM information_schema.columns col
+                  WHERE col.table_schema = c.table_schema
+                    AND col.table_name = c.table_name
+                )
+              ) ORDER BY c.table_schema, c.table_name)
+              FROM information_schema.tables c
+              WHERE c.table_schema = 'public'
+                AND c.table_type = 'BASE TABLE'
+            ), '[]'::jsonb),
+            'constraints', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'table_schema', tc.table_schema,
+                'table_name', tc.table_name,
+                'constraint_name', tc.constraint_name,
+                'constraint_type', tc.constraint_type,
+                'definition', pg_get_constraintdef(pc.oid)
+              ) ORDER BY tc.table_name, tc.constraint_name)
+              FROM information_schema.table_constraints tc
+              JOIN pg_namespace pn ON pn.nspname = tc.constraint_schema
+              JOIN pg_class pr ON pr.relnamespace = pn.oid AND pr.relname = tc.table_name
+              JOIN pg_constraint pc ON pc.conrelid = pr.oid AND pc.conname = tc.constraint_name
+              WHERE tc.table_schema = 'public'
+            ), '[]'::jsonb),
+            'indexes', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'table', schemaname || '.' || tablename,
+                'index_name', indexname,
+                'definition', indexdef
+              ) ORDER BY tablename, indexname)
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+            ), '[]'::jsonb)
+          ));
+          """
 
-      - name: Upload encrypted schema artifact
+          result = subprocess.run(
+              ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-At", "-c", query],
+              check=True, capture_output=True, text=True
+          )
+          report = json.loads(result.stdout)
+          Path("idxscreener_staging_schema_metadata.json").write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+              encoding="utf-8"
+          )
+          print(
+              "Metadata report generated:",
+              len(report.get("tables", [])), "tables,",
+              len(report.get("constraints", [])), "constraints,",
+              len(report.get("indexes", [])), "indexes."
+          )
+          PY
+          test -s idxscreener_staging_schema_metadata.json
+
+      - name: Upload schema metadata report
         uses: actions/upload-artifact@v4
         with:
-          name: idxscreener-staging-schema-${{ github.run_number }}
-          path: idxscreener_staging_schema.sql.enc
+          name: idxscreener-staging-schema-metadata-${{ github.run_number }}
+          path: idxscreener_staging_schema_metadata.json
           if-no-files-found: error
           retention-days: 2
