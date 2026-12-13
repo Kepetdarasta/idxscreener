@@ -257,6 +257,50 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             diff_universe_snapshots(snapshot, snapshot)
 
+
+    def test_change_history_entry_is_deterministic_and_verifiable(self):
+        from src.universe.history import (
+            build_change_history_entry, serialize_change_history_entry,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        before = build_directory_snapshot(
+            normalize_directory([
+                {"KodeEmiten": "AAA", "NamaEmiten": "PT A"},
+                {"KodeEmiten": "BBB", "NamaEmiten": "PT B"},
+            ], retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        after = build_directory_snapshot(
+            normalize_directory([
+                {"KodeEmiten": "AAA", "NamaEmiten": "PT A Updated"},
+                {"KodeEmiten": "CCC", "NamaEmiten": "PT C"},
+            ], retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+
+        entry = build_change_history_entry(before, after)
+        self.assertEqual(entry["added"], ["CCC"])
+        self.assertEqual(entry["removed"], ["BBB"])
+        self.assertEqual(entry["changed"][0]["stock_code"], "AAA")
+        serialized = serialize_change_history_entry(entry)
+        self.assertIn('"event_sha256"', serialized)
+        self.assertEqual(entry["event_sha256"],
+                         build_change_history_entry(before, after)["event_sha256"])
+
+    def test_change_history_rejects_tampering(self):
+        from src.universe.history import (
+            build_change_history_entry, serialize_change_history_entry,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        snap = build_directory_snapshot(
+            normalize_directory([{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+                                retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        entry = build_change_history_entry(snap, snap)
+        entry["added"].append("FAKE")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            serialize_change_history_entry(entry)
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
