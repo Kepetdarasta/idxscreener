@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from src.universe.idx_universe import extract_directory_rows, normalize_directory
 from src.universe.snapshot import build_directory_snapshot, serialize_directory_snapshot
+from src.universe.pagination import assemble_directory_pages
 
 
 class IdxUniverseParserTests(unittest.TestCase):
@@ -76,6 +77,46 @@ class IdxUniverseParserTests(unittest.TestCase):
                 "recordsTotal": "unknown",
                 "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
             })
+
+    def test_assembles_complete_paginated_directory(self):
+        pages = [
+            {"start": 0, "recordsTotal": 3, "recordsFiltered": 3,
+             "data": [{"KodeEmiten": "AAA"}, {"KodeEmiten": "BBB"}]},
+            {"start": 2, "recordsTotal": 3, "recordsFiltered": 3,
+             "data": [{"KodeEmiten": "CCC"}]},
+        ]
+        rows = assemble_directory_pages(pages)
+        self.assertEqual([row["KodeEmiten"] for row in rows], ["AAA", "BBB", "CCC"])
+
+    def test_rejects_missing_page_in_paginated_directory(self):
+        pages = [
+            {"start": 0, "recordsTotal": 3, "recordsFiltered": 3,
+             "data": [{"KodeEmiten": "AAA"}]},
+            {"start": 2, "recordsTotal": 3, "recordsFiltered": 3,
+             "data": [{"KodeEmiten": "CCC"}]},
+        ]
+        with self.assertRaisesRegex(ValueError, "not contiguous"):
+            assemble_directory_pages(pages)
+
+    def test_rejects_duplicate_codes_across_pages(self):
+        pages = [
+            {"start": 0, "recordsTotal": 2, "recordsFiltered": 2,
+             "data": [{"KodeEmiten": "AAA"}]},
+            {"start": 1, "recordsTotal": 2, "recordsFiltered": 2,
+             "data": [{"KodeEmiten": "aaa"}]},
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate issuer code"):
+            assemble_directory_pages(pages)
+
+    def test_rejects_changed_totals_between_pages(self):
+        pages = [
+            {"start": 0, "recordsTotal": 2, "recordsFiltered": 2,
+             "data": [{"KodeEmiten": "AAA"}]},
+            {"start": 1, "recordsTotal": 3, "recordsFiltered": 3,
+             "data": [{"KodeEmiten": "BBB"}]},
+        ]
+        with self.assertRaisesRegex(ValueError, "totals changed"):
+            assemble_directory_pages(pages)
 
     def test_accepts_direct_list(self):
         self.assertEqual(extract_directory_rows([{"Kode": "ABCD"}]), [{"Kode": "ABCD"}])
