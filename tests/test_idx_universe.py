@@ -25,6 +25,27 @@ class IdxUniverseParserTests(unittest.TestCase):
         self.assertEqual(rows[0]["listing_status"], "UNVERIFIED")
         self.assertEqual(rows[0]["price_data_status"], "NOT_CHECKED")
 
+    def test_accepts_idx_style_records_total_envelope(self):
+        rows = extract_directory_rows({
+            "recordsTotal": 1,
+            "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+        })
+        self.assertEqual(len(rows), 1)
+
+    def test_rejects_records_total_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "recordsTotal mismatch"):
+            extract_directory_rows({
+                "recordsTotal": 2,
+                "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+            })
+
+    def test_rejects_non_integer_records_total(self):
+        with self.assertRaisesRegex(ValueError, "recordsTotal must be an integer"):
+            extract_directory_rows({
+                "recordsTotal": "unknown",
+                "data": [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+            })
+
     def test_accepts_direct_list(self):
         self.assertEqual(extract_directory_rows([{"Kode": "ABCD"}]), [{"Kode": "ABCD"}])
 
