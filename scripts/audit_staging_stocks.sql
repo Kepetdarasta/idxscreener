@@ -6,14 +6,30 @@ WITH rows AS (
 ),
 board_counts AS (
     SELECT
-        COALESCE(
-            NULLIF(j->>'listing_board', ''),
-            NULLIF(j->>'board', ''),
-            'NOT_AVAILABLE'
-        ) AS board,
+        COALESCE(NULLIF(BTRIM(j->>'board'), ''), 'NOT_AVAILABLE') AS board,
         COUNT(*) AS row_count
     FROM rows
     GROUP BY 1
+),
+ohlcv AS (
+    SELECT
+        COUNT(*) AS total_rows,
+        COUNT(DISTINCT UPPER(BTRIM(stock_code))) AS distinct_stock_codes,
+        MIN(trade_date) AS first_trade_date,
+        MAX(trade_date) AS latest_trade_date
+    FROM public.daily_ohlcv
+),
+coverage AS (
+    SELECT
+        COUNT(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM public.daily_ohlcv d
+            WHERE UPPER(BTRIM(d.stock_code)) = UPPER(BTRIM(r.j->>'stock_code'))
+        )) AS stocks_with_ohlcv,
+        COUNT(*) FILTER (WHERE NOT EXISTS (
+            SELECT 1 FROM public.daily_ohlcv d
+            WHERE UPPER(BTRIM(d.stock_code)) = UPPER(BTRIM(r.j->>'stock_code'))
+        )) AS stocks_without_ohlcv
+    FROM rows r
 )
 SELECT jsonb_pretty(jsonb_build_object(
     'database', current_database(),
@@ -49,6 +65,16 @@ SELECT jsonb_pretty(jsonb_build_object(
         SELECT jsonb_object_agg(board, row_count ORDER BY board)
         FROM board_counts
     ), '{}'::jsonb),
+    'board_missing_rows', (
+        SELECT COUNT(*) FROM rows
+        WHERE NULLIF(BTRIM(j->>'board'), '') IS NULL
+    ),
+    'stocks_with_ohlcv', (SELECT stocks_with_ohlcv FROM coverage),
+    'stocks_without_ohlcv', (SELECT stocks_without_ohlcv FROM coverage),
+    'daily_ohlcv_total_rows', (SELECT total_rows FROM ohlcv),
+    'daily_ohlcv_distinct_stock_codes', (SELECT distinct_stock_codes FROM ohlcv),
+    'daily_ohlcv_first_trade_date', (SELECT first_trade_date FROM ohlcv),
+    'daily_ohlcv_latest_trade_date', (SELECT latest_trade_date FROM ohlcv),
     'special_monitoring_field_present', EXISTS (
         SELECT 1 FROM rows
         WHERE j ? 'special_monitoring_status' OR j ? 'is_watchlist'
