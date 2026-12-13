@@ -55,3 +55,36 @@ Halaman profil juga menampilkan 944 entri, dengan kode, nama, dan tanggal pencat
 - Tidak mengubah data Neon.
 - Tidak mengubah branch main atau melakukan merge.
 - Tidak mengaktifkan universe penuh sampai klasifikasi saham biasa dan status pencatatan dapat diverifikasi.
+
+
+## Addendum verifikasi endpoint dan kondisi integrasi (13 Desember 2026)
+
+### Endpoint direktori dan detail BEI
+
+Audit lanjutan menemukan referensi endpoint berikut pada dokumentasi teknis publik yang menguji portal BEI:
+- `GET /primary/ListedCompany/GetCompanyProfiles?start=0&length=9999`
+- `GET /primary/ListedCompany/GetCompanyProfilesDetail?KodeEmiten={kode}&language=id-id`
+
+Referensi tersebut melaporkan direktori berisi field kode emiten, sektor, subsektor, industri, subindustri, dan papan pencatatan. Endpoint detail dilaporkan memuat informasi direksi, komisaris, pemegang saham, komite audit, dan anak perusahaan.
+
+**Batas verifikasi:** endpoint BEI tidak dapat diakses langsung melalui pemeriksa web pada sesi audit ini. Karena itu, parameter dan struktur respons di atas masih merupakan referensi teknis sekunder, bukan kontrak API yang sudah diuji langsung oleh proyek ini. Dokumentasi yang ditemukan juga belum membuktikan adanya field eksplisit untuk klasifikasi saham biasa vs preferen. Jangan membangun allowlist jenis saham dari asumsi nama emiten, papan, atau sektor.
+
+### Kondisi kode proyek saat audit
+
+Pemeriksaan branch `chore/staging-schema-audit-workflow` menunjukkan:
+- `config.py` masih menetapkan `DEFAULT_UNIVERSE = LQ45`.
+- `run_screening.py` masih membatasi preset CLI ke `lq45`, `hidiv20`, dan `custom`.
+- `etl_pipeline.py` membaca `data/universe/stocks_master.csv` untuk nama/sektor, tetapi file tersebut tidak ditemukan pada branch saat pemeriksaan.
+- ETL default tetap mengambil `cfg.DEFAULT_UNIVERSE`, sehingga universe seluruh saham biasa belum aktif.
+- Integrasi Policy A untuk ADMD, Swing Screener, dan Swing Trend Tracker sudah berada di branch; workflow CI untuk tracker dan audit dokumen ini berhasil.
+
+### Keputusan teknis lanjutan
+
+1. Jangan mengubah `DEFAULT_UNIVERSE` ke direktori mentah BEI sebelum tersedia klasifikasi jenis instrumen yang dapat diaudit.
+2. Buat adapter direktori BEI yang menyimpan respons mentah dan metadata pengambilan; parser harus menolak respons kosong, skema berubah, kode duplikat, dan hasil yang terpotong.
+3. Pisahkan status `instrument_type_verified` dari status `listing_status` dan `price_data_available`. Hanya record yang terverifikasi sebagai saham biasa yang boleh masuk universe aktif.
+4. Gunakan status `REVIEW_REQUIRED` untuk efek yang jenis sahamnya belum dapat dibuktikan; jangan otomatis memasukkannya atau menghapusnya diam-diam.
+5. Tambahkan fixture respons yang telah ditinjau dan uji parser sebelum mengaktifkan adapter pada ETL.
+6. Sampai verifikasi selesai, pertahankan default LQ45 yang ada agar perilaku screening tidak berubah tanpa sengaja.
+
+Tidak ada perubahan pada konfigurasi runtime, ETL, atau database dalam addendum ini.
