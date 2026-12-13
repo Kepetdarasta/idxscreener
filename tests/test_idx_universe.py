@@ -14,16 +14,36 @@ class IdxUniverseParserTests(unittest.TestCase):
                 "TanggalPencatatan": "2020-01-02",
                 "JumlahSaham": 1000000,
                 "PapanPencatatan": "Utama",
+                "EfekEmiten_Saham": True,
+                "EfekEmiten_ETF": False,
+                "EfekEmiten_EBA": False,
+                "EfekEmiten_SPEI": False,
+                "EfekEmiten_Obligasi": False,
+                "JenisEmiten": None,
             }]},
             retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
         )
         self.assertEqual(rows[0]["stock_code"], "ABCD")
         self.assertEqual(rows[0]["stock_name"], "PT Contoh Tbk")
         self.assertEqual(rows[0]["listing_board"], "Utama")
+        self.assertEqual(rows[0]["issuer_security_flags"]["share"], True)
+        self.assertEqual(rows[0]["issuer_security_flags"]["etf"], False)
+        self.assertIsNone(rows[0]["issuer_type_label"])
         self.assertIsNone(rows[0]["instrument_type"])
         self.assertEqual(rows[0]["instrument_type_status"], "REVIEW_REQUIRED")
         self.assertEqual(rows[0]["listing_status"], "UNVERIFIED")
         self.assertEqual(rows[0]["price_data_status"], "NOT_CHECKED")
+
+    def test_security_flags_are_not_coerced_from_strings(self):
+        rows = normalize_directory([{
+            "KodeEmiten": "ABCD",
+            "NamaEmiten": "PT A",
+            "EfekEmiten_Saham": "true",
+            "EfekEmiten_ETF": 0,
+        }])
+        self.assertIsNone(rows[0]["issuer_security_flags"]["share"])
+        self.assertIsNone(rows[0]["issuer_security_flags"]["etf"])
+        self.assertEqual(rows[0]["instrument_type_status"], "REVIEW_REQUIRED")
 
     def test_accepts_idx_style_records_total_envelope(self):
         rows = extract_directory_rows({
