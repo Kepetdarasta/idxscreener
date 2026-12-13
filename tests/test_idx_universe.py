@@ -190,6 +190,33 @@ class IdxUniverseParserTests(unittest.TestCase):
                 retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
             )
 
+
+    def test_universe_audit_report_summarizes_without_classifying(self):
+        from src.universe.audit_report import build_universe_audit_report
+
+        records = normalize_directory([
+            {"KodeEmiten": "AAA", "NamaEmiten": "PT A", "PapanPencatatan": "Utama",
+             "EfekEmiten_Saham": True},
+            {"KodeEmiten": "BBB", "NamaEmiten": "PT B", "PapanPencatatan": "Pengembangan",
+             "EfekEmiten_Saham": False},
+        ], retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc))
+        report = build_universe_audit_report(records)
+        self.assertEqual(report["record_count"], 2)
+        self.assertEqual(report["review_required_count"], 2)
+        self.assertEqual(report["ordinary_share_verified_count"], 0)
+        self.assertEqual(report["listing_board_counts"], {"Pengembangan": 1, "Utama": 1})
+        self.assertEqual(report["issuer_security_flag_counts"]["share"],
+                         {"true": 1, "false": 1, "unknown": 0})
+        self.assertIn("does not infer", report["note"])
+
+    def test_universe_audit_report_rejects_empty_or_invalid_records(self):
+        from src.universe.audit_report import build_universe_audit_report
+
+        with self.assertRaises(ValueError):
+            build_universe_audit_report([])
+        with self.assertRaises(ValueError):
+            build_universe_audit_report([{"stock_code": "AAA"}, None])
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
