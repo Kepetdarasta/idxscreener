@@ -268,12 +268,37 @@ jobs:
           PY
           test -s idxscreener_staging_schema_metadata.json
 
+      - name: Generate stock master audit (read-only aggregate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -At -f scripts/audit_staging_stocks.sql \
+            > idxscreener_staging_stock_master_audit.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("idxscreener_staging_stock_master_audit.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          if report.get("database") != "neondb":
+              raise SystemExit("Refusing to publish audit: database is not neondb.")
+          print(
+              "Read-only stock master audit:",
+              report["total_rows"], "rows;",
+              report["active_rows"], "active;",
+              report["inactive_rows"], "inactive."
+          )
+          path.write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+              encoding="utf-8"
+          )
+          PY
+
       - name: Upload schema metadata report
         uses: actions/upload-artifact@v4
         with:
           name: idxscreener-staging-schema-metadata-${{ github.run_number }}
-          path: idxscreener_staging_schema_metadata.json
-          if-no-files-found: error
+          path: |\n            idxscreener_staging_schema_metadata.json\n            idxscreener_staging_stock_master_audit.json\n          if-no-files-found: error
           retention-days: 2
 
   shared-ohlcv-tests:
