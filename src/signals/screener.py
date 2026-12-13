@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.signals import accumulation, distribution, markup, markdown, risk_manager
-from src.utils.asof import truncate_ohlcv
+from src.data.ohlcv_repository import get_eligible_bars
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +51,25 @@ def run_all(
         logger.error("Tidak ada data OHLCV.")
         return pd.DataFrame()
 
-    # Potong data ke as_of_date supaya backfill menghasilkan sinyal yang benar per tanggal
-    if as_of_date is not None:
-        ohlcv = truncate_ohlcv(ohlcv, as_of_date)
-        if not ohlcv:
-            logger.warning(f"Tidak ada data OHLCV sampai {as_of_date}.")
+    # Shared Policy A: exact screening-date bar with positive volume is mandatory.
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [
+            pd.Timestamp(frame.index[-1]).date()
+            for frame in ohlcv.values()
+            if frame is not None and not frame.empty
+        ]
+        if not latest_dates:
             return pd.DataFrame()
+        screening_date = max(latest_dates)
+
+    ohlcv = get_eligible_bars(ohlcv, screening_date)
+    if not ohlcv:
+        logger.warning(
+            f"Tidak ada saham eligible pada {screening_date} "
+            "(butuh candle exact-date dan volume > 0)."
+        )
+        return pd.DataFrame()
 
     # 2. Deteksi 4 sinyal
     logger.info("Step 2/2: Deteksi sinyal ADMD...")
