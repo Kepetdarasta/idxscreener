@@ -114,6 +114,7 @@ def run_single(
     signal_name: str,
     tickers: List[str] = None,
     use_cache: bool = True,
+    as_of_date: date = None,
 ) -> pd.DataFrame:
     from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
 
@@ -121,9 +122,19 @@ def run_single(
         raise ValueError(f"Signal tidak dikenal: '{signal_name}'. Pilih: {list(SIGNAL_FUNCS)}")
 
     tickers = tickers or cfg.DEFAULT_UNIVERSE
-    ohlcv   = fetch_ohlcv(tickers, use_cache=use_cache)
+    raw = fetch_ohlcv(tickers, use_cache=use_cache)
+    if not raw:
+        return pd.DataFrame()
 
-    return SIGNAL_FUNCS[signal_name](ohlcv)
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [pd.Timestamp(frame.index[-1]).date() for frame in raw.values() if frame is not None and not frame.empty]
+        if not latest_dates:
+            return pd.DataFrame()
+        screening_date = max(latest_dates)
+
+    eligible = get_eligible_bars(raw, screening_date)
+    return SIGNAL_FUNCS[signal_name](eligible) if eligible else pd.DataFrame()
 
 
 def print_summary(df: pd.DataFrame) -> None:
