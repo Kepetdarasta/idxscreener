@@ -289,7 +289,7 @@ jobs:
               report["inactive_rows"], "inactive."
           )
           path.write_text(
-              json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+              json.dumps(report, indent=2, ensure_ascii=False) + "\n",
               encoding="utf-8"
           )
           PY
@@ -298,7 +298,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: idxscreener-staging-schema-metadata-${{ github.run_number }}
-          path: |\n            idxscreener_staging_schema_metadata.json\n            idxscreener_staging_stock_master_audit.json\n          if-no-files-found: error
+          path: |
+            idxscreener_staging_schema_metadata.json
+            idxscreener_staging_stock_master_audit.json
+          if-no-files-found: error
           retention-days: 2
 
   shared-ohlcv-tests:
