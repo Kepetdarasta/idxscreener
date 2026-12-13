@@ -16,6 +16,13 @@ _NAME_KEYS = ("NamaEmiten", "namaEmiten", "NamaPerusahaan", "namaPerusahaan", "N
 _DATE_KEYS = ("TanggalPencatatan", "tanggalPencatatan", "TanggalListing", "listingDate")
 _SHARES_KEYS = ("JumlahSaham", "jumlahSaham", "Saham", "shares")
 _BOARD_KEYS = ("PapanPencatatan", "papanPencatatan", "Papan", "board")
+_SECURITY_FLAG_KEYS = {
+    "share": "EfekEmiten_Saham",
+    "etf": "EfekEmiten_ETF",
+    "eba": "EfekEmiten_EBA",
+    "spei": "EfekEmiten_SPEI",
+    "bond": "EfekEmiten_Obligasi",
+}
 
 
 def _first(row: dict[str, Any], keys: tuple[str, ...]) -> Any:
@@ -24,6 +31,12 @@ def _first(row: dict[str, Any], keys: tuple[str, ...]) -> Any:
         if value is not None and str(value).strip():
             return value
     return None
+
+
+def _optional_bool(row: dict[str, Any], key: str) -> bool | None:
+    """Return a strict boolean flag; do not coerce strings or numbers."""
+    value = row.get(key)
+    return value if isinstance(value, bool) else None
 
 
 def extract_directory_rows(payload: Any) -> list[dict[str, Any]]:
@@ -76,12 +89,18 @@ def normalize_directory(payload: Any, *, retrieved_at: datetime | None = None) -
         seen.add(code)
 
         shares = _first(row, _SHARES_KEYS)
+        security_flags = {
+            label: _optional_bool(row, source_key)
+            for label, source_key in _SECURITY_FLAG_KEYS.items()
+        }
         normalized.append({
             "stock_code": code,
             "stock_name": str(raw_name).strip(),
             "listing_date": _first(row, _DATE_KEYS),
             "listed_shares": shares,
             "listing_board": _first(row, _BOARD_KEYS),
+            "issuer_security_flags": security_flags,
+            "issuer_type_label": _first(row, ("JenisEmiten", "jenisEmiten")),
             "instrument_type": None,
             "instrument_type_status": "REVIEW_REQUIRED",
             "listing_status": "UNVERIFIED",
