@@ -94,8 +94,26 @@ def build_indicator_sessions(data: Mapping[str, pd.DataFrame], as_of_date=None) 
     for ticker, frame in frames.items():
         active = _valid_price_rows(frame) & (frame["Volume"] > 0)
         selected = frame.loc[active].copy()
-        if not selected.empty:
-            result[ticker] = selected
+        if selected.empty:
+            continue
+
+        # Recalculate known ADMD derived fields on active sessions only.
+        # This prevents zero-volume raw rows from contaminating rolling windows.
+        if "return_1d" in selected.columns:
+            selected["return_1d"] = selected["Close"].pct_change()
+        if "change_3d" in selected.columns:
+            selected["change_3d"] = selected["Close"].pct_change(3)
+        if "change_5d" in selected.columns:
+            selected["change_5d"] = selected["Close"].pct_change(5)
+        if "vol_avg20" in selected.columns:
+            selected["vol_avg20"] = selected["Volume"].rolling(20, min_periods=5).mean()
+        if "vol_ratio" in selected.columns:
+            average = selected["Volume"].rolling(20, min_periods=5).mean()
+            selected["vol_ratio"] = selected["Volume"] / average
+        if "high_5d" in selected.columns:
+            selected["high_5d"] = selected["High"].shift(1).rolling(5, min_periods=3).max()
+
+        result[ticker] = selected
     return result
 
 
