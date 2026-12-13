@@ -174,6 +174,78 @@ jobs:
               ) ORDER BY tablename, indexname)
               FROM pg_indexes
               WHERE schemaname = 'public'
+            ), '[]'::jsonb),
+            'views', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', schemaname, 'name', viewname, 'definition', definition
+              ) ORDER BY schemaname, viewname)
+              FROM pg_views WHERE schemaname = 'public'
+            ), '[]'::jsonb),
+            'materialized_views', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', schemaname, 'name', matviewname, 'definition', definition
+              ) ORDER BY schemaname, matviewname)
+              FROM pg_matviews WHERE schemaname = 'public'
+            ), '[]'::jsonb),
+            'sequences', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', sequence_schema, 'name', sequence_name,
+                'data_type', data_type, 'start', start_value, 'increment', increment,
+                'minimum', minimum_value, 'maximum', maximum_value, 'cycle', cycle_option
+              ) ORDER BY sequence_schema, sequence_name)
+              FROM information_schema.sequences WHERE sequence_schema = 'public'
+            ), '[]'::jsonb),
+            'triggers', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', event_object_schema, 'table', event_object_table,
+                'name', trigger_name, 'event', event_manipulation,
+                'timing', action_timing, 'orientation', action_orientation,
+                'condition', action_condition, 'statement', action_statement
+              ) ORDER BY event_object_table, trigger_name, event_manipulation)
+              FROM information_schema.triggers WHERE event_object_schema = 'public'
+            ), '[]'::jsonb),
+            'functions', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', n.nspname, 'name', p.proname,
+                'identity_arguments', pg_get_function_identity_arguments(p.oid),
+                'result', pg_get_function_result(p.oid),
+                'language', l.lanname, 'security_definer', p.prosecdef,
+                'definition', pg_get_functiondef(p.oid)
+              ) ORDER BY n.nspname, p.proname)
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              JOIN pg_language l ON l.oid = p.prolang
+              WHERE n.nspname = 'public'
+            ), '[]'::jsonb),
+            'rls', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', n.nspname, 'table', c.relname,
+                'enabled', c.relrowsecurity, 'forced', c.relforcerowsecurity
+              ) ORDER BY n.nspname, c.relname)
+              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+            ), '[]'::jsonb),
+            'policies', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', schemaname, 'table', tablename, 'name', policyname,
+                'command', cmd, 'roles', roles, 'using', qual, 'with_check', with_check
+              ) ORDER BY schemaname, tablename, policyname)
+              FROM pg_policies WHERE schemaname = 'public'
+            ), '[]'::jsonb),
+            'grants', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'schema', table_schema, 'table', table_name,
+                'grantee', grantee, 'privilege', privilege_type,
+                'grantable', is_grantable
+              ) ORDER BY table_schema, table_name, grantee, privilege_type)
+              FROM information_schema.role_table_grants
+              WHERE table_schema = 'public'
+            ), '[]'::jsonb),
+            'extensions', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'name', extname, 'version', extversion, 'schema', n.nspname
+              ) ORDER BY extname)
+              FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
             ), '[]'::jsonb)
           ));
           """
