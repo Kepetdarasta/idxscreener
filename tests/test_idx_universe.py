@@ -301,6 +301,49 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             serialize_change_history_entry(entry)
 
+
+    def test_universe_audit_artifact_bundles_and_verifies_components(self):
+        from src.universe.artifact import (
+            build_universe_audit_artifact, serialize_universe_audit_artifact,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        previous = build_directory_snapshot(
+            normalize_directory([
+                {"KodeEmiten": "AAA", "NamaEmiten": "PT A"},
+                {"KodeEmiten": "BBB", "NamaEmiten": "PT B"},
+            ], retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        current = build_directory_snapshot(
+            normalize_directory([
+                {"KodeEmiten": "AAA", "NamaEmiten": "PT A Updated"},
+                {"KodeEmiten": "CCC", "NamaEmiten": "PT C"},
+            ], retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+
+        artifact = build_universe_audit_artifact(previous, current)
+        self.assertEqual(artifact["current_audit_report"]["record_count"], 2)
+        self.assertEqual(artifact["snapshot_diff"]["added"], ["CCC"])
+        self.assertEqual(artifact["snapshot_diff"]["removed"], ["BBB"])
+        self.assertEqual(artifact["change_history_entry"]["added"], ["CCC"])
+        serialized = serialize_universe_audit_artifact(artifact)
+        self.assertIn('"artifact_sha256"', serialized)
+
+    def test_universe_audit_artifact_rejects_tampering(self):
+        from src.universe.artifact import (
+            build_universe_audit_artifact, serialize_universe_audit_artifact,
+        )
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        snap = build_directory_snapshot(
+            normalize_directory([{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+                                retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        artifact = build_universe_audit_artifact(snap, snap)
+        artifact["current_audit_report"]["record_count"] = 99
+        with self.assertRaisesRegex(ValueError, "artifact checksum"):
+            serialize_universe_audit_artifact(artifact)
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
