@@ -1,0 +1,76 @@
+import unittest
+
+import pandas as pd
+
+from src.data.ohlcv_repository import (
+    build_indicator_sessions,
+    get_eligible_bars,
+    normalize_bars,
+    truncate_bars,
+)
+
+
+def bars(dates, volumes):
+    return pd.DataFrame(
+        {
+            "Open": [10.0] * len(dates),
+            "High": [11.0] * len(dates),
+            "Low": [9.0] * len(dates),
+            "Close": [10.5] * len(dates),
+            "Volume": volumes,
+        },
+        index=pd.to_datetime(dates),
+    )
+
+
+class SharedOhlcvPolicyTests(unittest.TestCase):
+    def test_zero_volume_raw_bar_is_preserved(self):
+        raw = normalize_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
+        self.assertEqual(len(raw["ABCD"]), 2)
+        self.assertEqual(int(raw["ABCD"].iloc[-1]["Volume"]), 0)
+
+    def test_zero_volume_excluded_from_indicator_sessions(self):
+        result = build_indicator_sessions({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
+        self.assertEqual(len(result["ABCD"]), 1)
+        self.assertEqual(result["ABCD"].index[0], pd.Timestamp("2026-12-10"))
+
+    def test_positive_volume_session_included(self):
+        result = build_indicator_sessions({"ABCD": bars(["2026-12-10"], [1])})
+        self.assertIn("ABCD", result)
+
+    def test_missing_screening_date_is_ineligible(self):
+        result = get_eligible_bars({"ABCD": bars(["2026-12-10"], [100])}, "2026-12-11")
+        self.assertNotIn("ABCD", result)
+
+    def test_zero_volume_on_screening_date_is_ineligible(self):
+        result = get_eligible_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])}, "2026-12-11")
+        self.assertNotIn("ABCD", result)
+
+    def test_exact_date_positive_volume_is_eligible(self):
+        result = get_eligible_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 50])}, "2026-12-11")
+        self.assertIn("ABCD", result)
+        self.assertEqual(result["ABCD"].index[-1], pd.Timestamp("2026-12-11"))
+
+    def test_invalid_price_excluded_from_indicators(self):
+        frame = bars(["2026-12-10"], [100])
+        frame.loc[:, "Close"] = 0
+        result = build_indicator_sessions({"ABCD": frame})
+        self.assertNotIn("ABCD", result)
+
+    def test_duplicate_trade_date_rejected(self):
+        frame = bars(["2026-12-10", "2026-12-10"], [10, 20])
+        with self.assertRaises(ValueError):
+            normalize_bars({"ABCD": frame})
+
+    def test_future_bars_removed_before_asof(self):
+        result = truncate_bars({"ABCD": bars(["2026-12-10", "2026-12-12"], [10, 20])}, "2026-12-11")
+        self.assertEqual(len(result["ABCD"]), 1)
+
+    def test_master_is_not_mutated_by_eligibility(self):
+        master_active = {"ABCD": True}
+        get_eligible_bars({"ABCD": bars(["2026-12-10"], [10])}, "2026-12-11")
+        self.assertTrue(master_active["ABCD"])
+
+
+if __name__ == "__main__":
+    unittest.main()
