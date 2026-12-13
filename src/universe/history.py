@@ -63,4 +63,4 @@ def serialize_change_history_entry(entry: dict[str, Any]) -> str:
     expected = hashlib.sha256(_canonical_json(body)).hexdigest()
     if entry["event_sha256"] != expected:
         raise ValueError("history entry checksum does not match content")
-    return json.dumps(entry, indent=2, ensure_ascii=False, sort_keys=True) + "\\n"
+    return json.dumps(entry, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
