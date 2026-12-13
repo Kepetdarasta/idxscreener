@@ -77,7 +77,29 @@ The following observations are based on the files inspected in the repository, n
 | Foreign flow | A dashboard query was observed referencing `foreign_flow` and flow-related columns | Metadata snapshot does not list a `foreign_flow` base table; exact runtime compatibility remains unverified |
 | Broker/fundamental/SMC | No complete implementation was established in the files inspected | Mark as not yet verified/implemented, not as definitively absent from the entire repository |
 
-### 2.4 Agreed business/data policies
+### 2.4 Runtime query-to-schema compatibility (verified source review)
+
+The following checks compare the live STAGING catalog snapshot with SQL strings in the checked-out application files. “Mismatch” means the referenced relation/column is absent from the inspected `public` catalog; runtime permissions and deployment environment were not executed here.
+
+| Runtime path | Query references | Catalog result | Assessment |
+|---|---|---|---|
+| `src/dashboard/db.py:get_latest_screening()` | `SELECT * FROM v_screening_latest` | View exists and exposes `risk_reward_ratio`; it does not expose `ff_net_3d`, `ff_net_5d`, `ff_net_20d`, `ff_net_today`, or `ff_value_today` described by the function docstring | Query itself is valid, but documented/expected result contract is stale or incomplete |
+| `get_screening_by_date()` | `screening_results.ff_net_3d/5d/20d` | These columns are absent from `screening_results` | **Confirmed SQL failure** if this path is called |
+| `get_active_phases()` | `SELECT * FROM v_active_phases` | View exists; it does not expose `ff_net_cumulative` described by the function docstring | Query itself is valid; consumer contract needs review |
+| `get_phase_history()` | `phase_history.ff_net_cumulative` | Column absent from `phase_history` | **Confirmed SQL failure** if this path is called |
+| `get_foreign_flow()` | `FROM foreign_flow`, column `foreign_net_value` | No `foreign_flow` relation appears in the inspected public tables/views | **Confirmed SQL failure** unless the deployed app uses a different schema/search path or an external compatibility layer |
+| `web/lib/data.ts:getStockRows()` | `stocks.is_active`; `v_screening_latest` fields `signal_score, phase, risk_reward_ratio, screen_date` | All referenced columns exist | Compatible with inspected catalog |
+| `web/lib/data.ts:getStockDetail()` | `stocks`, `daily_ohlcv`, `phase_history`, `screening_results` fields including entry/stop/target/RR | All referenced columns exist | Compatible with inspected catalog |
+| `web/lib/swing.ts:getSwingTrades()` | `swing_trades` and its selected columns | Table and selected columns exist | Compatible with inspected catalog |
+| `etl_pipeline.py` | Writes to `stocks`, `daily_ohlcv`, `screening_results`, `phase_history`, `etl_log` | Core target tables/columns exist; `screening_results` also has additional technical fields | No missing target identified in reviewed path; write behavior was not executed |
+
+The Streamlit app source calls `get_foreign_flow()` for the selected stock and calls `get_phase_history()` for its timeline. Therefore the missing relation/column findings are not merely unused helper functions: the corresponding UI paths are wired into `src/dashboard/app.py`. The Streamlit dashboard is at risk of displaying query errors in these sections against the inspected STAGING schema.
+
+The Next.js website paths reviewed (`web/lib/data.ts` and `web/lib/swing.ts`) align with the inspected catalog for the selected queries. This does not certify every route or every SQL statement in the repository.
+
+**Important schema drift detail:** live `screening_results` includes `range_high`, `range_low`, `entry_price`, `stop_loss`, `target_price`, `risk_reward_ratio`, `ma_cross_signal`, `ma_cross_note`, `macd_cross_signal`, and `macd_cross_note`. These columns are not all represented in checked-in `schema_v2.sql`. Live `stocks` also includes `board`, `is_liquid`, and `liquidity_rank`; live `swing_trades` exists although it is not defined in that schema file.
+
+### 2.5 Agreed business/data policies
 
 These are project requirements already agreed and must be treated as acceptance criteria:
 1. Universe is all listed ordinary shares across IDX boards (Main, Development, New Economy, Acceleration), not only LQ45.
