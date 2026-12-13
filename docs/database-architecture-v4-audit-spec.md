@@ -99,7 +99,22 @@ The Next.js website paths reviewed (`web/lib/data.ts` and `web/lib/swing.ts`) al
 
 **Important schema drift detail:** live `screening_results` includes `range_high`, `range_low`, `entry_price`, `stop_loss`, `target_price`, `risk_reward_ratio`, `ma_cross_signal`, `ma_cross_note`, `macd_cross_signal`, and `macd_cross_note`. These columns are not all represented in checked-in `schema_v2.sql`. Live `stocks` also includes `board`, `is_liquid`, and `liquidity_rank`; live `swing_trades` exists although it is not defined in that schema file.
 
-### 2.5 Agreed business/data policies
+### 2.5 Shared OHLCV, Policy A, and universe audit (source review)
+
+| Area | Current code behavior | Gap against agreed policy |
+|---|---|---|
+| Raw OHLCV storage | `etl_pipeline.fetch_and_save_ohlcv()` writes Yahoo bars including volume 0; conflict update preserves OHLCV values | Retention of zero-volume rows is broadly aligned, but the loader does not consistently validate all OHLC fields before insert |
+| ADMD indicator sessions | `src/data_fetcher/yfinance_fetcher.py:_process_df()` computes `pct_change`, rolling volume average, and breakout reference on the full frame, including rows where volume is 0 | **Policy A violation:** zero-volume rows can influence indicator windows and active-session calculations |
+| ADMD screening-date eligibility | `src/signals/screener.py:run_all()` truncates bars after `as_of_date`, but does not require the last bar to equal the requested date or volume > 0 | **Policy A violation:** stale last bars or zero-volume screening-date bars can reach detectors |
+| ADMD single-signal path | `run_single()` fetches data and calls the detector without an as-of cutoff or eligibility gate | Missing consistent date/volume eligibility behavior |
+| Swing eligibility | `src/swing/swing_screener.py:load_history()` checks exact last-bar date when `as_of_date` is provided | Exact-date portion is implemented; positive-volume eligibility and active-session filtering are not applied |
+| Shared repository | ETL writes directly to Postgres; ADMD fetches through Yahoo/cache; Swing downloads separately through its own Yahoo loader | No single shared OHLCV repository/interface is established across all consumers |
+| Full ordinary-share universe | `config.py` defaults to LQ45; CLI choices are LQ45/IDXHIDIV20/custom; ETL falls back to `DEFAULT_UNIVERSE` | Conflicts with agreed all-ordinary-share universe |
+| Security master source | ETL expects `data/universe/stocks_master.csv`; the inspected branch tree contains no `data/universe/` or `stocks_master.csv` file | Current repository does not provide the master file required for a reproducible full-universe sync |
+
+The current source review therefore finds the Policy A requirements are **not yet consistently enforced** across ADMD, Swing, and ETL. This is a code-level finding; no live rows were changed or reprocessed.
+
+### 2.6 Agreed business/data policies
 
 These are project requirements already agreed and must be treated as acceptance criteria:
 1. Universe is all listed ordinary shares across IDX boards (Main, Development, New Economy, Acceleration), not only LQ45.
@@ -210,6 +225,8 @@ If the market is closed, the run must be marked as non-session/skipped rather th
 4. Add tests for zero-volume retention, exclusion from indicators, exact-date eligibility, missing-date exclusion, and idempotent upsert.
 5. Validate against historical STAGING data in read-only analysis or isolated test fixtures.
 
+**Source-review status (2026-12-13):** Phase 1 is not implemented yet. Confirmed gaps: ADMD has no exact-date/positive-volume gate; ADMD indicators include zero-volume rows; Swing checks exact date but does not filter zero-volume sessions; and ADMD/Swing/ETL use separate data-loading paths. Do not patch these paths independently; first design one shared contract and tests so behavior cannot diverge again.
+
 **Exit criteria:** ADMD, Swing, SMC, and backtest consume the same validated OHLCV contract.
 
 ### Phase 2 — Full ordinary-share universe and freshness
@@ -269,3 +286,10 @@ Proceed with **Phase 0: complete read-only catalog and schema/application reconc
 ## 10. Owner clarification — Foreign Flow deferred
 
 On 2026-12-13, the project owner reconfirmed that Foreign Flow was intentionally not implemented from the beginning because a reliable free source could not be obtained. Audit classification is therefore **DEFERRED / NOT IMPLEMENTED BY DESIGN**, not missing-table defect. No `foreign_flow` table, `ff_net_*` fields, synthetic zero values, or substitute estimates should be introduced merely to satisfy existing dashboard queries. The Streamlit UI should treat the feature as unavailable and avoid executing queries against a nonexistent relation. Reconsider implementation only after the data source, coverage, units, licensing/usage rights, update frequency, and provenance are verified.
+
+
+## 11. Owner clarification — Policy A and universe implementation status
+
+The code review on 2026-12-13 confirms that the agreed Policy A is a requirement, not a fully implemented behavior. The next implementation should preserve zero-volume raw bars while deriving indicator-session frames that exclude volume <= 0, and should require exact screening-date bars with volume > 0 before any stock is eligible. The same gate must be used by ADMD and Swing; a missing date must exclude the stock from that day's screening without deactivating it in the master.
+
+The agreed full ordinary-share universe is also not implemented in the reviewed code. The current default is LQ45 and the expected `data/universe/stocks_master.csv` is absent from the inspected branch tree. Do not switch the default to an invented or incomplete ticker list. First identify an authoritative, maintainable IDX ordinary-share master source, including board, instrument type, listing/delisting status, and effective dates.
