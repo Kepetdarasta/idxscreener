@@ -99,9 +99,9 @@ jobs:
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
-                  if "\\n" in value or "\\r" in value:
+                  if "\n" in value or "\r" in value:
                       raise SystemExit(f"Invalid newline in {key}.")
-                  env_file.write(f"{key}={value}\\n")
+                  env_file.write(f"{key}={value}\n")
           print(f"::add-mask::{values['PGPASSWORD']}")
           PY
 
@@ -184,7 +184,7 @@ jobs:
           )
           report = json.loads(result.stdout)
           Path("idxscreener_staging_schema_metadata.json").write_text(
-              json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+              json.dumps(report, indent=2, ensure_ascii=False) + "\n",
               encoding="utf-8"
           )
           print(
