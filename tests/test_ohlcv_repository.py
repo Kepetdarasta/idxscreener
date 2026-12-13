@@ -31,6 +31,26 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         self.assertIn("change_5d", result["ABCD"].columns)
         self.assertEqual(float(result["ABCD"]["change_5d"].iloc[0]), 0.03)
 
+    def test_derived_indicators_recalculate_without_zero_volume_sessions(self):
+        frame = bars(
+            ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"],
+            [100, 100, 0, 100, 100, 100],
+        )
+        frame["Close"] = [10.0, 11.0, 99.0, 12.0, 13.0, 14.0]
+        frame["return_1d"] = 999.0
+        frame["change_3d"] = 999.0
+        frame["change_5d"] = 999.0
+        frame["vol_avg20"] = 999.0
+        frame["vol_ratio"] = 999.0
+        frame["high_5d"] = 999.0
+
+        result = build_indicator_sessions({"ABCD": frame})["ABCD"]
+
+        self.assertEqual(len(result), 5)
+        self.assertAlmostEqual(float(result.loc["2026-12-08", "change_3d"]), 14.0 / 11.0 - 1.0)
+        self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_avg20"]), 100.0)
+        self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_ratio"]), 1.0)
+
     def test_zero_volume_raw_bar_is_preserved(self):
         raw = normalize_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
         self.assertEqual(len(raw["ABCD"]), 2)
