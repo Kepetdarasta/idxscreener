@@ -52,15 +52,29 @@ def extract_directory_rows(payload: Any) -> list[dict[str, Any]]:
                 break
         if rows is None:
             raise ValueError("Unsupported IDX directory response envelope")
-        if "recordsTotal" in payload:
-            try:
-                expected_count = int(payload["recordsTotal"])
-            except (TypeError, ValueError):
-                raise ValueError("IDX recordsTotal must be an integer") from None
-            if expected_count != len(rows):
-                raise ValueError(
-                    f"IDX recordsTotal mismatch: expected {expected_count}, received {len(rows)}"
-                )
+        # DataTables-style endpoints return a page in "data" while
+        # recordsTotal describes the full result set, not the current page.
+        try:
+            start = int(payload.get("start", 0))
+            total = int(payload["recordsTotal"]) if "recordsTotal" in payload else None
+            filtered = int(payload["recordsFiltered"]) if "recordsFiltered" in payload else None
+        except (TypeError, ValueError):
+            raise ValueError("IDX pagination metadata must contain integers") from None
+        if start < 0:
+            raise ValueError("IDX start offset cannot be negative")
+        if total is not None and total < 0:
+            raise ValueError("IDX recordsTotal cannot be negative")
+        if filtered is not None and filtered < 0:
+            raise ValueError("IDX recordsFiltered cannot be negative")
+        if total is not None and start + len(rows) > total:
+            raise ValueError(
+                f"IDX page exceeds recordsTotal: start={start}, rows={len(rows)}, total={total}"
+            )
+        if filtered is not None:
+            if filtered < len(rows):
+                raise ValueError("IDX recordsFiltered is smaller than the returned page")
+            if total is not None and filtered > total:
+                raise ValueError("IDX recordsFiltered cannot exceed recordsTotal")
     else:
         raise ValueError("IDX directory payload must be a list or object envelope")
 
