@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Check out audit scripts
+        uses: actions/checkout@v4
+
       - name: Require explicit STAGING confirmation
         shell: bash
         env:
