@@ -217,6 +217,46 @@ class IdxUniverseParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_universe_audit_report([{"stock_code": "AAA"}, None])
 
+
+    def test_snapshot_diff_reports_added_removed_and_field_changes(self):
+        from src.universe.diff import diff_universe_snapshots
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        previous_records = normalize_directory([
+            {"KodeEmiten": "AAA", "NamaEmiten": "PT A", "PapanPencatatan": "Utama"},
+            {"KodeEmiten": "BBB", "NamaEmiten": "PT B", "PapanPencatatan": "Pengembangan"},
+        ], retrieved_at=stamp)
+        current_records = normalize_directory([
+            {"KodeEmiten": "AAA", "NamaEmiten": "PT A Baru", "PapanPencatatan": "Akselerasi"},
+            {"KodeEmiten": "CCC", "NamaEmiten": "PT C", "PapanPencatatan": "Utama"},
+        ], retrieved_at=stamp)
+        previous = build_directory_snapshot(
+            previous_records, source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+        current = build_directory_snapshot(
+            current_records, source_url="https://www.idx.co.id/example", retrieved_at=stamp)
+
+        diff = diff_universe_snapshots(previous, current)
+        self.assertEqual(diff["added"], ["CCC"])
+        self.assertEqual(diff["removed"], ["BBB"])
+        self.assertEqual(diff["unchanged_count"], 0)
+        self.assertEqual(diff["changed"][0]["stock_code"], "AAA")
+        self.assertEqual(diff["changed"][0]["changes"]["stock_name"]["after"], "PT A Baru")
+        self.assertEqual(diff["changed"][0]["changes"]["listing_board"]["after"], "Akselerasi")
+
+    def test_snapshot_diff_rejects_tampered_snapshot(self):
+        from src.universe.diff import diff_universe_snapshots
+
+        stamp = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        snapshot = build_directory_snapshot(
+            normalize_directory([{"KodeEmiten": "AAA", "NamaEmiten": "PT A"}],
+                                retrieved_at=stamp),
+            source_url="https://www.idx.co.id/example",
+            retrieved_at=stamp,
+        )
+        snapshot["records"][0]["stock_name"] = "tampered"
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            diff_universe_snapshots(snapshot, snapshot)
+
     def test_snapshot_is_deterministic_and_verifiable(self):
         records = normalize_directory(
             [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
