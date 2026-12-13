@@ -39,6 +39,15 @@ def extract_directory_rows(payload: Any) -> list[dict[str, Any]]:
                 break
         if rows is None:
             raise ValueError("Unsupported IDX directory response envelope")
+        if "recordsTotal" in payload:
+            try:
+                expected_count = int(payload["recordsTotal"])
+            except (TypeError, ValueError):
+                raise ValueError("IDX recordsTotal must be an integer") from None
+            if expected_count != len(rows):
+                raise ValueError(
+                    f"IDX recordsTotal mismatch: expected {expected_count}, received {len(rows)}"
+                )
     else:
         raise ValueError("IDX directory payload must be a list or object envelope")
 
