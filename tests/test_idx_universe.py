@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timezone
 
 from src.universe.idx_universe import extract_directory_rows, normalize_directory
+from src.universe.snapshot import build_directory_snapshot, serialize_directory_snapshot
 
 
 class IdxUniverseParserTests(unittest.TestCase):
@@ -49,6 +50,45 @@ class IdxUniverseParserTests(unittest.TestCase):
     def test_rejects_non_object_rows(self):
         with self.assertRaises(ValueError):
             normalize_directory([{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}, "bad"])
+
+    def test_snapshot_is_deterministic_and_verifiable(self):
+        records = normalize_directory(
+            [{"KodeEmiten": "ABCD", "NamaEmiten": "PT A"}],
+            retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        )
+        snapshot = build_directory_snapshot(
+            records,
+            source_url="https://www.idx.co.id/example",
+            retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        )
+        serialized = serialize_directory_snapshot(snapshot)
+        self.assertIn('"record_count": 1', serialized)
+        self.assertEqual(
+            snapshot["records_sha256"],
+            build_directory_snapshot(
+                records,
+                source_url="https://www.idx.co.id/example",
+                retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+            )["records_sha256"],
+        )
+
+    def test_snapshot_rejects_tampered_records(self):
+        snapshot = build_directory_snapshot(
+            [{"stock_code": "ABCD"}],
+            source_url="https://www.idx.co.id/example",
+            retrieved_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        )
+        snapshot["records"][0]["stock_code"] = "WXYZ"
+        with self.assertRaises(ValueError):
+            serialize_directory_snapshot(snapshot)
+
+    def test_snapshot_rejects_naive_timestamp(self):
+        with self.assertRaises(ValueError):
+            build_directory_snapshot(
+                [{"stock_code": "ABCD"}],
+                source_url="https://www.idx.co.id/example",
+                retrieved_at=datetime(2026, 12, 13),
+            )
 
     def test_rejects_naive_retrieval_timestamp(self):
         with self.assertRaises(ValueError):
