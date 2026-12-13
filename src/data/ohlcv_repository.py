@@ -45,7 +45,7 @@ def normalize_bars(data: Mapping[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
         if missing:
             raise ValueError(f"{ticker}: missing OHLCV columns: {missing}")
 
-        out = frame[OHLCV_COLUMNS].copy()
+        out = frame.copy()
         out.index = pd.to_datetime(out.index)
         if not isinstance(out.index, pd.DatetimeIndex):
             raise ValueError(f"{ticker}: index must be datetime-like")
