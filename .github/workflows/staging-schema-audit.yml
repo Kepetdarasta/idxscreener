@@ -292,4 +292,4 @@ jobs:
       - name: Compile Python source and tests
         run: python -m compileall -q src tests
       - name: Run Shared OHLCV tests
-        run: python -m unittest discover -s tests -p "test_ohlcv_repository.py" -v
+        run: python -m unittest discover -s tests -p "test_*.py" -v
