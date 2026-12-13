@@ -275,3 +275,19 @@ jobs:
           path: idxscreener_staging_schema_metadata.json
           if-no-files-found: error
           retention-days: 2
+
+  shared-ohlcv-tests:
+    name: Shared OHLCV Policy A unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependency
+        run: python -m pip install --disable-pip-version-check pandas
+      - name: Run Shared OHLCV tests
+        run: python -m unittest discover -s tests -p "test_ohlcv_repository.py" -v
