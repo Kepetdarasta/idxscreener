@@ -18,7 +18,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.swing import ma_cross, macd_cross, swing_setup
-from src.utils.asof import truncate_ohlcv
+from src.data.ohlcv_repository import get_eligible_bars
 
 logger = logging.getLogger(__name__)
 
@@ -87,15 +87,21 @@ def load_history(tickers: List[str], as_of_date=None) -> Dict[str, pd.DataFrame]
     """
     key = tuple(sorted({t.upper() for t in tickers}))
     raw = _fetch_history(key, getattr(cfg, "SWING_HISTORY_PERIOD", "9mo"))
-    ohlcv = truncate_ohlcv(raw, as_of_date)
+    if not raw:
+        return {}
 
-    if as_of_date is not None:
-        cutoff = pd.Timestamp(as_of_date).normalize()
-        ohlcv = {
-            t: d for t, d in ohlcv.items()
-            if pd.Timestamp(d.index[-1]).tz_localize(None).normalize() == cutoff
-        }
-    return ohlcv
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [
+            pd.Timestamp(frame.index[-1]).date()
+            for frame in raw.values()
+            if frame is not None and not frame.empty
+        ]
+        if not latest_dates:
+            return {}
+        screening_date = max(latest_dates)
+
+    return get_eligible_bars(raw, screening_date)
 
 
 def run_swing(
