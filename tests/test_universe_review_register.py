@@ -72,6 +72,10 @@ class ReviewRegisterTests(unittest.TestCase):
             records = load_review_register(register, metadata)
             self.assertEqual(records[0]["stock_name"], "PT B Tbk")
             self.assertEqual(records[1]["listing_board"], "Utama")
+            report = build_review_register_dry_run(register, metadata)
+            self.assertEqual(report["metadata"]["matched_candidate_count"], 2)
+            self.assertEqual(report["metadata"]["missing_stock_name_count"], 0)
+            self.assertEqual(report["metadata"]["missing_listing_board_count"], 0)
 
     def test_duplicate_codes_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
