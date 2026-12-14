@@ -134,7 +134,7 @@ def get_phase_history(ticker: str) -> pd.DataFrame:
     """Riwayat lengkap transisi fase untuk satu saham (termasuk yang sudah selesai)."""
     sql = """
         SELECT phase, phase_start, phase_end, duration_days,
-               price_at_start, price_at_end, price_change_pct, ff_net_cumulative
+               price_at_start, price_at_end, price_change_pct
         FROM phase_history
         WHERE stock_code = :t
         ORDER BY phase_start ASC
@@ -195,9 +195,14 @@ def get_foreign_flow(ticker: str, days: int = 30) -> pd.DataFrame:
         ORDER BY trade_date DESC
         LIMIT :days
     """
-    df = _run_query(sql, {"t": ticker, "days": days})
+    try:
+        df = _run_query(sql, {"t": ticker, "days": days})
+    except Exception:
+        # Foreign-flow belum tersedia pada schema Neon yang diaudit.
+        # Fitur ini opsional; jangan gagalkan detail saham karenanya.
+        return pd.DataFrame(columns=["ticker", "date", "net_buy_sell"])
     if df.empty:
-        return df
+        return pd.DataFrame(columns=["ticker", "date", "net_buy_sell"])
 
     df = df.rename(columns={
         "stock_code": "ticker",
