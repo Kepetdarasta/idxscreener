@@ -51,10 +51,15 @@ def validate_security_evidence_record(record: dict[str, Any]) -> dict[str, Any]:
 
     class_evidence = record.get("class_evidence")
     listing_evidence = record.get("listing_evidence")
+    trading_evidence = record.get("trading_evidence")
     if instrument_class in {"ORDINARY_SHARE", "PREFERRED_SHARE", "NON_SHARE"}:
         _validate_evidence(class_evidence, "class")
     if listing_status in {"ACTIVE_LISTED", "DELISTED"}:
         _validate_evidence(listing_evidence, "listing")
+    if trading_status != "UNKNOWN":
+        _validate_evidence(trading_evidence, "trading")
+    elif trading_evidence is not None:
+        _validate_evidence(trading_evidence, "trading")
 
     return {
         "stock_code": code,
@@ -63,8 +68,8 @@ def validate_security_evidence_record(record: dict[str, Any]) -> dict[str, Any]:
         "listing_status": listing_status,
         "listing_status_verified": listing_status != "UNKNOWN",
         "trading_status": trading_status,
-        "trading_status_verified": bool(record.get("trading_evidence")),
+        "trading_status_verified": trading_status != "UNKNOWN" and trading_evidence is not None,
         "class_evidence": class_evidence,
         "listing_evidence": listing_evidence,
-        "trading_evidence": record.get("trading_evidence"),
+        "trading_evidence": trading_evidence,
     }
