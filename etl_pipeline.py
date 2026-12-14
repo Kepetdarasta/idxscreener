@@ -102,37 +102,18 @@ def _load_stock_master() -> dict:
 
 
 def sync_stocks(conn, tickers: list[str]) -> None:
+    """Block legacy ticker-only master writes until verified universe import is integrated.
+
+    A ticker list (including LQ45) is not evidence of ordinary-share class or
+    current listing status. Use src.universe.import_plan with issuer-specific
+    provenance and a separately reviewed staging writer once schema mapping is
+    approved. This legacy path intentionally performs no SQL.
     """
-    Upsert ticker ke tabel stocks dengan nama & sektor dari stocks_master.csv.
-    Ticker yang tidak ada di CSV tetap masuk (nama = kode) dan tidak menimpa
-    nama/sektor yang sudah terisi sebelumnya.
-    """
-    logger.info(f"[1/4] Sync master saham — {len(tickers)} ticker")
-    master = _load_stock_master()
-
-    rows = []
-    for t in tickers:
-        code = t.upper()
-        name, sector, sub = master.get(code, (code, None, None))
-        rows.append((code, name, sector, sub, True))
-
-    missing = [t.upper() for t in tickers if t.upper() not in master]
-    if missing:
-        logger.warning(f"       {len(missing)} ticker belum ada di stocks_master.csv: {missing}")
-
-    with conn.cursor() as cur:
-        execute_values(cur, """
-            INSERT INTO stocks (stock_code, stock_name, sector, subsector, is_active)
-            VALUES %s
-            ON CONFLICT (stock_code) DO UPDATE SET
-                stock_name = CASE WHEN EXCLUDED.stock_name = EXCLUDED.stock_code
-                                  THEN stocks.stock_name ELSE EXCLUDED.stock_name END,
-                sector     = COALESCE(EXCLUDED.sector, stocks.sector),
-                subsector  = COALESCE(EXCLUDED.subsector, stocks.subsector),
-                updated_at = NOW()
-        """, rows)
-    conn.commit()
-    logger.info("       Sync selesai.")
+    raise RuntimeError(
+        "Legacy sync_stocks diblokir: ticker-only upsert tidak memenuhi "
+        "ordinary-share admission gate. Master import menunggu bukti per emiten "
+        "dan writer Neon STAGING yang telah diaudit."
+    )
 
 # =============================================================================
 # STEP 2 — FETCH & SIMPAN OHLCV
