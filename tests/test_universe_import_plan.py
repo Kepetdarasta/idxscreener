@@ -4,17 +4,28 @@ from src.universe.import_plan import build_stocks_import_plan
 
 
 class StocksImportPlanTests(unittest.TestCase):
+    def evidence(self):
+        return {
+            "publisher": "IDX",
+            "source_url": "https://www.idx.co.id/example",
+            "document_title": "Official issuer disclosure",
+            "retrieved_on": "2026-12-14",
+            "effective_date": "2026-12-01",
+            "reference": "Share class / listing status",
+            "reviewer": "manual-review",
+        }
+
     def record(self, **overrides):
         row = {
             "stock_code": "ABCD",
             "stock_name": "PT ABCD Tbk",
             "listing_board": "Utama",
-            "instrument_type": "ORDINARY_SHARE",
-            "instrument_type_status": "ORDINARY_SHARE_VERIFIED",
-            "ordinary_share_verified": True,
+            "instrument_class": "ORDINARY_SHARE",
+            "class_evidence": self.evidence(),
             "listing_status": "ACTIVE_LISTED",
-            "listing_status_verified": True,
+            "listing_evidence": self.evidence(),
             "trading_status": "TRADING",
+            "trading_evidence": self.evidence(),
         }
         row.update(overrides)
         return row
@@ -23,8 +34,8 @@ class StocksImportPlanTests(unittest.TestCase):
         valid = self.record()
         unknown = self.record(
             stock_code="EFGH",
-            instrument_type_status="SHARE_SECURITY_CONFIRMED_CLASS_UNKNOWN",
-            ordinary_share_verified=False,
+            instrument_class="UNKNOWN",
+            class_evidence=None,
         )
         plan = build_stocks_import_plan([valid, unknown])
         self.assertEqual(plan["approved_row_count"], 1)
@@ -45,9 +56,8 @@ class StocksImportPlanTests(unittest.TestCase):
 
     def test_unknown_class_is_excluded_not_promoted(self):
         row = self.record(
-            instrument_type=None,
-            instrument_type_status="REVIEW_REQUIRED",
-            ordinary_share_verified=False,
+            instrument_class="UNKNOWN",
+            class_evidence=None,
         )
         plan = build_stocks_import_plan([row])
         self.assertEqual(plan["rows"], [])
