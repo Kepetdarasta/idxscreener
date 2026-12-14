@@ -27,7 +27,7 @@ IDX explicitly identified CNTB as Preferred Stock in the special-monitoring secu
 ## Code
 
 - `src/universe/eligibility.py`: strict eligibility predicate and deterministic allowlist builder.
-- `tests/test_ordinary_share_eligibility.py`: tests for positive admission, KSEI-only rejection, suspended/unverified listing rejection, duplicate and missing code rejection.
+- `tests/test_ordinary_share_eligibility.py`: tests for positive admission, KSEI-only rejection, suspended-but-listed master retention, delisted/unverified listing rejection, duplicate and missing code rejection.
 
 ## CI
 
@@ -41,3 +41,14 @@ IDX explicitly identified CNTB as Preferred Stock in the special-monitoring secu
 ## Safety
 
 No Neon STAGING writes, no ETL execution, no production access, and no merge to `main` occurred. The 944 candidates are not imported or activated. Daily screening eligibility remains separately governed by Policy A (exact screening-date candle and positive volume).
+
+
+## Important model separation
+
+A suspended security may remain listed on IDX. Therefore `listing_status` and `trading_status` are separate dimensions:
+
+- `listing_status=ACTIVE_LISTED`: the security remains in the IDX listed universe.
+- `trading_status=SUSPENDED`: trading is temporarily halted; this does not itself erase master membership.
+- Daily screen eligibility is determined separately by Shared OHLCV Policy A: exact-date candle and positive volume.
+
+The admission gate therefore builds the ordinary-share master allowlist from verified class plus active listing status, and records suspended members separately.
