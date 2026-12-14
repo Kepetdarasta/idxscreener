@@ -52,6 +52,7 @@ jobs:
         run: |
           python -m src.universe.review_register \
             --register data/universe/idx_security_evidence_review_register_20261214.csv \
+            --metadata data/universe/idx_company_metadata_20261213_verified.csv \
             --output /tmp/universe-import-dry-run.json
           python - <<'PY'
           import json
@@ -59,11 +60,16 @@ jobs:
           report = json.loads(Path("/tmp/universe-import-dry-run.json").read_text(encoding="utf-8"))
           plan = report["plan"]
           assert report["candidate_count"] == 944, report["candidate_count"]
+          metadata = report["metadata"]
+          assert metadata["matched_candidate_count"] == 944, metadata
+          assert metadata["missing_stock_name_count"] == 0, metadata
+          assert metadata["missing_listing_board_count"] == 3, metadata
           assert plan["approved_row_count"] == 0, plan["approved_row_count"]
           assert plan["database_write_performed"] is False
           assert report["database_write_performed"] is False
           print({
               "candidate_count": report["candidate_count"],
+              "metadata": metadata,
               "approved_row_count": plan["approved_row_count"],
               "excluded_count": plan["excluded_count"],
               "database_write_performed": plan["database_write_performed"],
