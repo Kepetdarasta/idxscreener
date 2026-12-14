@@ -61,14 +61,32 @@ def validate_security_evidence_record(record: dict[str, Any]) -> dict[str, Any]:
     elif trading_evidence is not None:
         _validate_evidence(trading_evidence, "trading")
 
+    class_verified = instrument_class != "UNKNOWN" and class_evidence is not None
+    listing_verified = listing_status != "UNKNOWN" and listing_evidence is not None
+    trading_verified = trading_status != "UNKNOWN" and trading_evidence is not None
+
     return {
         "stock_code": code,
+        "stock_name": str(record.get("stock_name") or "").strip(),
+        "listing_board": str(record.get("listing_board") or "").strip() or None,
         "instrument_class": instrument_class,
-        "instrument_class_verified": instrument_class != "UNKNOWN",
+        "instrument_class_verified": class_verified,
+        # Canonical fields consumed by the ordinary-share admission gate.
+        "instrument_type": instrument_class if class_verified else None,
+        "instrument_type_status": (
+            "ORDINARY_SHARE_VERIFIED"
+            if class_verified and instrument_class == "ORDINARY_SHARE"
+            else "PREFERRED_SHARE_VERIFIED"
+            if class_verified and instrument_class == "PREFERRED_SHARE"
+            else "NON_SHARE_VERIFIED"
+            if class_verified and instrument_class == "NON_SHARE"
+            else "REVIEW_REQUIRED"
+        ),
+        "ordinary_share_verified": class_verified and instrument_class == "ORDINARY_SHARE",
         "listing_status": listing_status,
-        "listing_status_verified": listing_status != "UNKNOWN",
+        "listing_status_verified": listing_verified,
         "trading_status": trading_status,
-        "trading_status_verified": trading_status != "UNKNOWN" and trading_evidence is not None,
+        "trading_status_verified": trading_verified,
         "class_evidence": class_evidence,
         "listing_evidence": listing_evidence,
         "trading_evidence": trading_evidence,
