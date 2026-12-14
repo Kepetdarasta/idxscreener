@@ -51,11 +51,30 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 def get_conn():
-    """Buat koneksi baru ke Neon PostgreSQL."""
-    url = os.getenv("DATABASE_URL")
+    """Connect only to explicitly selected Neon STAGING; never fall back to production."""
+    target = os.getenv("IDX_ETL_TARGET", "").strip().upper()
+    if target != "STAGING":
+        raise EnvironmentError(
+            "ETL diblokir: set IDX_ETL_TARGET=STAGING untuk mengizinkan koneksi staging."
+        )
+    url = os.getenv("STAGING_DATABASE_URL")
     if not url:
-        raise EnvironmentError("DATABASE_URL tidak ditemukan di .env")
-    return psycopg2.connect(url)
+        raise EnvironmentError(
+            "ETL diblokir: STAGING_DATABASE_URL tidak ditemukan. DATABASE_URL tidak digunakan."
+        )
+    conn = psycopg2.connect(url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_database()")
+            database_name = cur.fetchone()[0]
+        if database_name != "neondb":
+            raise EnvironmentError(
+                f"ETL diblokir: database target harus neondb (STAGING), ditemukan {database_name!r}."
+            )
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 # =============================================================================
