@@ -27,6 +27,9 @@ class SecurityEvidenceTests(unittest.TestCase):
             "trading_evidence": evidence(),
         })
         self.assertTrue(result["instrument_class_verified"])
+        self.assertEqual(result["instrument_type"], "ORDINARY_SHARE")
+        self.assertEqual(result["instrument_type_status"], "ORDINARY_SHARE_VERIFIED")
+        self.assertTrue(result["ordinary_share_verified"])
         self.assertTrue(result["listing_status_verified"])
         self.assertEqual(result["trading_status"], "SUSPENDED")
         self.assertTrue(result["trading_status_verified"])
@@ -58,6 +61,9 @@ class SecurityEvidenceTests(unittest.TestCase):
     def test_unknown_can_remain_pending(self):
         result = validate_security_evidence_record({"stock_code": "ABCD"})
         self.assertFalse(result["instrument_class_verified"])
+        self.assertIsNone(result["instrument_type"])
+        self.assertEqual(result["instrument_type_status"], "REVIEW_REQUIRED")
+        self.assertFalse(result["ordinary_share_verified"])
         self.assertFalse(result["listing_status_verified"])
 
     def test_rejects_invalid_dates(self):
