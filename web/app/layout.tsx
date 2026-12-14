@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   description: "Screening fase siklus saham IDX dari harga dan volume (data akhir hari).",
 };
 
+// Halaman membaca data Neon saat request; jangan jalankan query database saat build statis.
+export const dynamic = "force-dynamic";
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const idx = await getIndexBar().catch(() => null);
   return (
