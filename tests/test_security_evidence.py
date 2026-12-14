@@ -1,0 +1,70 @@
+import unittest
+
+from src.universe.evidence import validate_security_evidence_record
+
+
+def evidence():
+    return {
+        "publisher": "IDX",
+        "source_url": "https://www.idx.co.id/example",
+        "document_title": "Official issuer disclosure",
+        "retrieved_on": "2026-12-14",
+        "effective_date": "2026-12-01",
+        "reference": "Page 4, share capital section",
+        "reviewer": "manual-review",
+    }
+
+
+class SecurityEvidenceTests(unittest.TestCase):
+    def test_valid_ordinary_share_and_active_listing(self):
+        result = validate_security_evidence_record({
+            "stock_code": "ABCD",
+            "instrument_class": "ORDINARY_SHARE",
+            "listing_status": "ACTIVE_LISTED",
+            "trading_status": "SUSPENDED",
+            "class_evidence": evidence(),
+            "listing_evidence": evidence(),
+        })
+        self.assertTrue(result["instrument_class_verified"])
+        self.assertTrue(result["listing_status_verified"])
+        self.assertEqual(result["trading_status"], "SUSPENDED")
+
+    def test_class_evidence_requires_full_provenance(self):
+        with self.assertRaisesRegex(ValueError, "class evidence missing"):
+            validate_security_evidence_record({
+                "stock_code": "ABCD",
+                "instrument_class": "ORDINARY_SHARE",
+                "listing_status": "UNKNOWN",
+                "class_evidence": {"publisher": "KSEI"},
+            })
+
+    def test_unknown_can_remain_pending(self):
+        result = validate_security_evidence_record({"stock_code": "ABCD"})
+        self.assertFalse(result["instrument_class_verified"])
+        self.assertFalse(result["listing_status_verified"])
+
+    def test_rejects_invalid_dates(self):
+        bad = evidence()
+        bad["effective_date"] = "not-a-date"
+        with self.assertRaisesRegex(ValueError, "dates must"):
+            validate_security_evidence_record({
+                "stock_code": "ABCD",
+                "instrument_class": "ORDINARY_SHARE",
+                "class_evidence": bad,
+            })
+
+    def test_rejects_invalid_status(self):
+        with self.assertRaisesRegex(ValueError, "invalid trading_status"):
+            validate_security_evidence_record({
+                "stock_code": "ABCD", "trading_status": "HALTED_MAYBE"
+            })
+
+    def test_requires_listing_evidence_for_active_listing(self):
+        with self.assertRaisesRegex(ValueError, "listing evidence"):
+            validate_security_evidence_record({
+                "stock_code": "ABCD", "listing_status": "ACTIVE_LISTED"
+            })
+
+
+if __name__ == "__main__":
+    unittest.main()
