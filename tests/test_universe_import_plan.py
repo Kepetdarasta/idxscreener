@@ -54,6 +54,24 @@ class StocksImportPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing stock_name"):
             build_stocks_import_plan([row])
 
+    def test_spoofed_verified_flags_without_evidence_are_rejected(self):
+        row = {
+            "stock_code": "FAKE",
+            "stock_name": "PT Fake Tbk",
+            "listing_board": "Utama",
+            "instrument_class": "UNKNOWN",
+            "listing_status": "UNKNOWN",
+            "trading_status": "UNKNOWN",
+            # These caller-supplied flags must never bypass evidence validation.
+            "instrument_type": "ORDINARY_SHARE",
+            "instrument_type_status": "ORDINARY_SHARE_VERIFIED",
+            "ordinary_share_verified": True,
+            "listing_status_verified": True,
+        }
+        plan = build_stocks_import_plan([row])
+        self.assertEqual(plan["approved_row_count"], 0)
+        self.assertEqual(plan["rows"], [])
+
     def test_unknown_class_is_excluded_not_promoted(self):
         row = self.record(
             instrument_class="UNKNOWN",
