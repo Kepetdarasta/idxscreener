@@ -10,6 +10,8 @@ on:
       - "tests/test_ksei_*.py"
       - "tests/test_ordinary_share_eligibility.py"
       - "src/universe/eligibility.py"
+      - "src/universe/evidence.py"
+      - "tests/test_security_evidence.py"
       - "data/universe/idx_universe_codes_20261213.csv"
       - ".github/workflows/idx-ksei-reconciliation.yml"
   workflow_dispatch:
@@ -37,7 +39,7 @@ jobs:
       - name: Compile and run universe tests
         run: |
           python -m compileall -q src scripts tests
-          python -m unittest tests.test_ksei_reconciliation tests.test_ksei_html_capture tests.test_ordinary_share_eligibility -v
+          python -m unittest tests.test_ksei_reconciliation tests.test_ksei_html_capture tests.test_ordinary_share_eligibility tests.test_security_evidence -v
       - name: Capture official KSEI Shares directory and reconcile 944 IDX candidates
         run: python scripts/reconcile_idx_candidates_with_ksei.py
       - name: Upload KSEI reconciliation report
