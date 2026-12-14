@@ -121,10 +121,18 @@ def build_review_register_dry_run(
 ) -> dict[str, Any]:
     records = load_review_register(register_path, metadata_path)
     plan = build_stocks_import_plan(records)
+    metadata_stats = None
+    if metadata_path:
+        metadata_stats = {
+            "matched_candidate_count": sum(bool(row.get("stock_name")) for row in records),
+            "missing_stock_name_count": sum(not bool(row.get("stock_name")) for row in records),
+            "missing_listing_board_count": sum(not bool(row.get("listing_board")) for row in records),
+        }
     return {
         "source": str(register_path),
         "candidate_count": len(records),
         "metadata_source": str(metadata_path) if metadata_path else None,
+        "metadata": metadata_stats,
         "database_write_performed": False,
         "plan": plan,
     }
