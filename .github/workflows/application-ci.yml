@@ -48,6 +48,27 @@ jobs:
         run: python -m compileall -q src scripts tests
       - name: Run complete unittest suite
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run 944-candidate read-only import-plan dry run
+        run: |
+          python -m src.universe.review_register \
+            --register data/universe/idx_security_evidence_review_register_20261214.csv \
+            --output /tmp/universe-import-dry-run.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/universe-import-dry-run.json").read_text(encoding="utf-8"))
+          plan = report["plan"]
+          assert report["candidate_count"] == 944, report["candidate_count"]
+          assert plan["approved_row_count"] == 0, plan["approved_row_count"]
+          assert plan["database_write_performed"] is False
+          assert report["database_write_performed"] is False
+          print({
+              "candidate_count": report["candidate_count"],
+              "approved_row_count": plan["approved_row_count"],
+              "excluded_count": plan["excluded_count"],
+              "database_write_performed": plan["database_write_performed"],
+          })
+          PY
 
   web:
     name: Next.js lint, type check and production build
