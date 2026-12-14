@@ -24,10 +24,27 @@ class SecurityEvidenceTests(unittest.TestCase):
             "trading_status": "SUSPENDED",
             "class_evidence": evidence(),
             "listing_evidence": evidence(),
+            "trading_evidence": evidence(),
         })
         self.assertTrue(result["instrument_class_verified"])
         self.assertTrue(result["listing_status_verified"])
         self.assertEqual(result["trading_status"], "SUSPENDED")
+        self.assertTrue(result["trading_status_verified"])
+
+
+    def test_rejects_trading_status_without_provenance(self):
+        with self.assertRaisesRegex(ValueError, "trading evidence must be an object"):
+            validate_security_evidence_record({
+                "stock_code": "ABCD",
+                "trading_status": "SUSPENDED",
+            })
+
+    def test_unknown_trading_status_does_not_claim_verification(self):
+        result = validate_security_evidence_record({
+            "stock_code": "ABCD",
+            "trading_status": "UNKNOWN",
+        })
+        self.assertFalse(result["trading_status_verified"])
 
     def test_class_evidence_requires_full_provenance(self):
         with self.assertRaisesRegex(ValueError, "class evidence missing"):
