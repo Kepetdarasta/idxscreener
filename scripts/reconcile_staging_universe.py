@@ -75,7 +75,7 @@ report = json.loads(result.stdout)
 if report.get("database") != "neondb" or report.get("source_rows") != 944:
     raise SystemExit("Reconciliation report failed validation.")
 Path("idxscreener_staging_universe_reconciliation.json").write_text(
-    json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+    json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
 )
 for key, value in report.items():
     if key != "generated_at":
