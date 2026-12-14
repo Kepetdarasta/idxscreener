@@ -297,6 +297,13 @@ jobs:
           )
           PY
 
+      - name: Reconcile workbook universe with Neon STAGING (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/reconcile_staging_universe.py
+          test -s idxscreener_staging_universe_reconciliation.json
+
       - name: Upload schema metadata report
         uses: actions/upload-artifact@v4
         with:
@@ -304,6 +311,7 @@ jobs:
           path: |
             idxscreener_staging_schema_metadata.json
             idxscreener_staging_stock_master_audit.json
+            idxscreener_staging_universe_reconciliation.json
           if-no-files-found: error
           retention-days: 2
 
