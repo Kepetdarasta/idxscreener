@@ -35,6 +35,14 @@ class FakeConnection:
 
 
 class EtlStagingGuardTests(unittest.TestCase):
+    def test_legacy_ticker_only_master_sync_is_blocked_without_sql(self):
+        class NoSqlConnection:
+            def cursor(self):
+                raise AssertionError("legacy sync must not open a database cursor")
+
+        with self.assertRaisesRegex(RuntimeError, "ordinary-share admission gate"):
+            etl_pipeline.sync_stocks(NoSqlConnection(), ["BBCA", "TLKM"])
+
     def test_refuses_without_explicit_staging_target(self):
         with patch.dict(os.environ, {"IDX_ETL_TARGET": "", "STAGING_DATABASE_URL": "postgres://x"}, clear=False):
             with self.assertRaisesRegex(EnvironmentError, "IDX_ETL_TARGET=STAGING"):
