@@ -81,9 +81,7 @@ def _run_query(sql: str, params: dict = None) -> pd.DataFrame:
 def get_latest_screening() -> pd.DataFrame:
     """
     Hasil screening pada screen_date TERBARU yang ada di database.
-    Kolom: screen_date, stock_code, stock_name, sector, close_price,
-           volume_ratio, ff_net_3d, ff_net_5d, ff_net_20d,
-           signal_type, signal_score, phase, ff_net_today, ff_value_today
+    Kolom mengikuti view v_screening_latest pada schema database aktif.
     """
     return _run_query("SELECT * FROM v_screening_latest ORDER BY signal_score DESC")
 
@@ -105,7 +103,6 @@ def get_screening_by_date(screen_date) -> pd.DataFrame:
     sql = """
         SELECT sr.screen_date, sr.stock_code, s.stock_name, s.sector,
                sr.close_price, sr.volume_ratio,
-               sr.ff_net_3d, sr.ff_net_5d, sr.ff_net_20d,
                sr.signal_type, sr.signal_score, sr.phase
         FROM screening_results sr
         JOIN stocks s ON s.stock_code = sr.stock_code
@@ -124,7 +121,7 @@ def get_active_phases() -> pd.DataFrame:
     """
     Saham yang sedang berada di suatu fase (phase_end IS NULL).
     Kolom: stock_code, stock_name, sector, phase, phase_start,
-           days_in_phase, price_at_start, current_price, ff_net_cumulative
+           days_in_phase, price_at_start, current_price
     """
     return _run_query("SELECT * FROM v_active_phases")
 
