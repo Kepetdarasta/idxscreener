@@ -15,6 +15,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.universe.ksei_reconciliation import reconcile_ksei_shares
 
 SOURCE_URL = "https://web.ksei.co.id/services/registered-securities/shares"
