@@ -8,6 +8,8 @@ on:
       - "src/universe/ksei_reconciliation.py"
       - "scripts/reconcile_idx_candidates_with_ksei.py"
       - "tests/test_ksei_*.py"
+      - "tests/test_ordinary_share_eligibility.py"
+      - "src/universe/eligibility.py"
       - "data/universe/idx_universe_codes_20261213.csv"
       - ".github/workflows/idx-ksei-reconciliation.yml"
   workflow_dispatch:
