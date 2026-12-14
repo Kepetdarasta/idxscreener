@@ -10,6 +10,8 @@ import csv
 import json
 import os
 import sys
+import time
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -19,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.universe.ksei_reconciliation import reconcile_ksei_shares
 
-SOURCE_URL = "https://web.ksei.co.id/services/registered-securities/shares"
+SOURCE_URL = "https://web.ksei.co.id/services/registered-securities/shares?setLocale=en-US"
 CANDIDATES = Path("data/universe/idx_universe_codes_20261213.csv")
 OUTPUT_JSON = Path("ksei_idx_candidate_reconciliation.json")
 OUTPUT_CSV = Path("ksei_idx_candidate_reconciliation.csv")
@@ -107,13 +109,30 @@ def parse_ksei_table(html: str) -> list[dict[str, str]]:
 
 def main() -> int:
     request = Request(SOURCE_URL, headers={"User-Agent": "IdxScreener-universe-audit/1.0"})
-    with urlopen(request, timeout=30) as response:
-        if response.status != 200:
-            raise RuntimeError(f"KSEI returned HTTP {response.status}")
-        content_type = response.headers.get("Content-Type", "")
-        if "html" not in content_type.lower():
-            raise RuntimeError(f"Unexpected KSEI content type: {content_type}")
-        html = response.read().decode("utf-8", errors="strict")
+    last_error = None
+    for attempt in range(1, 5):
+        try:
+            with urlopen(request, timeout=45) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"KSEI returned HTTP {response.status}")
+                content_type = response.headers.get("Content-Type", "")
+                if "html" not in content_type.lower():
+                    raise RuntimeError(f"Unexpected KSEI content type: {content_type}")
+                html = response.read().decode("utf-8", errors="strict")
+            break
+        except HTTPError as exc:
+            last_error = exc
+            if exc.code not in (500, 502, 503, 504) or attempt == 4:
+                raise
+            print(f"KSEI temporarily returned HTTP {exc.code}; retry {attempt}/3")
+        except (URLError, TimeoutError) as exc:
+            last_error = exc
+            if attempt == 4:
+                raise
+            print(f"KSEI connection error; retry {attempt}/3: {exc}")
+        time.sleep(2 ** attempt)
+    else:
+        raise RuntimeError(f"KSEI request failed after retries: {last_error}")
 
     ksei_rows = parse_ksei_table(html)
     if len(ksei_rows) < 500:
