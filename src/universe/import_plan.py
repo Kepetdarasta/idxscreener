@@ -1,0 +1,47 @@
+"""Build a reviewable, read-only import plan for verified ordinary shares.
+
+This module never connects to a database and never executes SQL. Its output is
+a deterministic set of rows that a separately approved staging writer may use.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from src.universe.eligibility import build_verified_ordinary_allowlist
+
+
+def build_stocks_import_plan(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return only verified active-listed ordinary shares as proposed stocks rows."""
+    gate = build_verified_ordinary_allowlist(records)
+    by_code = {str(row["stock_code"]).strip().upper(): row for row in records}
+    rows: list[dict[str, Any]] = []
+
+    for code in gate["eligible_stock_codes"]:
+        source = by_code[code]
+        name = str(source.get("stock_name") or "").strip()
+        if not name:
+            raise ValueError(f"{code}: verified security is missing stock_name")
+        board = str(source.get("listing_board") or "").strip() or None
+        rows.append({
+            "stock_code": code,
+            "stock_name": name,
+            "board": board,
+            "is_active": True,
+            "trading_status": source.get("trading_status", "UNKNOWN"),
+        })
+
+    return {
+        "operation": "PROPOSED_UPSERT_ONLY",
+        "database_write_performed": False,
+        "candidate_count": gate["candidate_count"],
+        "approved_row_count": len(rows),
+        "excluded_count": gate["excluded_count"],
+        "rows": rows,
+        "suspended_master_members": gate["suspended_master_members"],
+        "policy": (
+            "Only explicitly verified ORDINARY_SHARE plus independently verified "
+            "ACTIVE_LISTED records are proposed. SUSPENDED does not remove a listed "
+            "ordinary share from master membership. Daily screening eligibility "
+            "remains separate and follows exact-date positive-volume Policy A."
+        ),
+    }
