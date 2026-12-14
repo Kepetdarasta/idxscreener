@@ -8,12 +8,19 @@ from __future__ import annotations
 from typing import Any
 
 from src.universe.eligibility import build_verified_ordinary_allowlist
+from src.universe.evidence import validate_security_evidence_record
 
 
 def build_stocks_import_plan(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Return only verified active-listed ordinary shares as proposed stocks rows."""
-    gate = build_verified_ordinary_allowlist(records)
-    by_code = {str(row["stock_code"]).strip().upper(): row for row in records}
+    # Always validate provenance here; callers cannot promote a record by
+    # supplying pre-filled *_verified booleans without the underlying evidence.
+    normalized = []
+    for row in records:
+        validated = validate_security_evidence_record(row)
+        normalized.append(validated)
+    gate = build_verified_ordinary_allowlist(normalized)
+    by_code = {row["stock_code"]: row for row in normalized}
     rows: list[dict[str, Any]] = []
 
     for code in gate["eligible_stock_codes"]:
