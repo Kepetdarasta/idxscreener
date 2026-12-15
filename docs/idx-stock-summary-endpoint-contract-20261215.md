@@ -65,6 +65,29 @@ Sources:
 9. The data is trading summary, not an instrument master. It cannot verify ordinary-vs-preferred class or listing board.
 10. Use for public website display or redistribution may require review of IDX data licensing terms.
 
+## Additional official-source verification — 2026-12-15
+
+A further review of official IDX pages clarifies the distinction between public website data and licensed EoD distribution:
+
+- The official Stock Summary page is publicly indexed with a **Download** control and the following visible fields: Stock Code, Company Name, Remarks, Previous, Open Price, Last Trading Date, First Trade, High, Low, Close, Change, Volume, Value, Frequency, Index Individual, Offer, Offer Volume, Bid, Bid Volume, Listed Shares, Tradeble Shares, Weight For Index, Foreign Sell, Foreign Buy, Non Regular Volume, Non Regular Value, and Non Regular Frequency. The indexed snapshot shows 1–10 of 945 rows. This confirms a richer visible column list than the provisional parser currently normalizes, but it does not expose the downloaded file bytes or prove the download's format/complete contents.
+- The official IDX Data Services FAQ says EoD data is available on the IDX website. It also says licensed IDX Equity EoD customers receive access through the SIPD customer portal with user ID/password, and lists Excel and DBF formats (with TXT distribution being discontinued). This is a distinction between public website availability and the licensed customer distribution channel; it does not by itself establish reuse/redistribution rights for this project.
+- The official IDX data services page describes EoD and other market-data products as licensed products and lists IDX Equity EoD products for financial application developers and fintech startups. It also lists IDX Data Reference as a product covering financial statements, corporate actions, and disclosures.
+- The official Digital Statistic pages expose downloadable PDF/Excel tables, including Table of Stock Trading and Table of Stock Price. These may support periodic cross-checks and metadata research, but they are not demonstrated to be a complete daily per-stock OHLCV feed.
+
+Official references reviewed:
+- Stock Summary page (English): https://www.idx.co.id/en/market-data/trading-summary/stock-summary
+- Stock Summary page (Indonesian): https://www.idx.co.id/id/data-pasar/ringkasan-perdagangan/ringkasan-saham/
+- IDX Data Services FAQ: https://data.idx.co.id/faq.php?p=vDfFzZuWHBgREtA
+- IDX Data Services overview: https://www.idx.id/id/produk/layanan-data-bei
+- Digital Statistic — Table of Stock Trading: https://www.idx.co.id/id/data-pasar/laporan-statistik/digital-statistic/monthly/trading-summary/table-of-stock-trading
+- Digital Statistic — Table of Stock Price: https://www.idx.co.id/id/data-pasar/laporan-statistik/digital-statistic/monthly/trading-summary/table-of-stock-price
+
+### Revised conclusion
+
+There is now stronger evidence that an official website Stock Summary page offers a user-facing download control and a 945-row table, so a manual official export is a realistic validation route. However, this research session did not retrieve the actual export file bytes. The parser remains **provisional** until an actual official export or authorized response is available and its exact headers, values, dates, nulls, and completeness are validated offline.
+
+Do not treat third-party endpoint examples as authorization. Do not bypass access controls. Before using any downloaded data beyond permitted personal/research use, review the applicable IDX data terms and licensing conditions.
+
 ## Recommended architecture once access is authorized
 
 Separate the future work into three layers:
