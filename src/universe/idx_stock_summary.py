@@ -6,6 +6,8 @@ against an official sample before any live integration is enabled.
 """
 from __future__ import annotations
 
+import math
+import re
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -18,6 +20,7 @@ _NUMERIC_FIELDS = (
     "ForeignBuy", "ForeignSell", "NonRegularVolume", "NonRegularValue",
     "NonRegularFrequency", "WeightForIndex",
 )
+_CODE_PATTERN = re.compile(r"^[A-Z0-9.]+$")
 
 
 def _as_nonnegative_int(value: Any, field: str) -> int:
@@ -77,7 +80,12 @@ def extract_stock_summary_page(payload: Any) -> tuple[list[dict[str, Any]], dict
         for key in _REQUIRED_ROW_KEYS:
             if row.get(key) is None or not str(row[key]).strip():
                 raise ValueError(f"Stock Summary row {index} missing {key}")
+        _parse_market_date(row["Date"])
     return rows, meta
+
+
+def _snake_case(value: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
 
 
 def normalize_stock_summary_row(row: dict[str, Any], *, retrieved_at: datetime) -> dict[str, Any]:
@@ -87,7 +95,7 @@ def normalize_stock_summary_row(row: dict[str, Any], *, retrieved_at: datetime) 
     if retrieved_at.tzinfo is None:
         raise ValueError("retrieved_at must be timezone-aware")
     code = str(row.get("StockCode") or "").strip().upper()
-    if not code or not code.replace(".", "").isalnum():
+    if not _CODE_PATTERN.fullmatch(code):
         raise ValueError(f"Invalid StockCode: {row.get('StockCode')!r}")
     market_date = _parse_market_date(row.get("Date"))
     result: dict[str, Any] = {
@@ -116,28 +124,27 @@ def normalize_stock_summary_row(row: dict[str, Any], *, retrieved_at: datetime) 
             result[result_key] = None
         else:
             try:
-                result[result_key] = float(str(value).replace(",", ""))
+                parsed = float(str(value).replace(",", ""))
             except (TypeError, ValueError):
                 raise ValueError(f"Invalid numeric field {source_key}: {value!r}") from None
-    # Preserve the source spelling TradebleShares in source_fields; canonical
-    # output uses tradeable_shares.
+            if not math.isfinite(parsed):
+                raise ValueError(f"Non-finite numeric field {source_key}: {value!r}")
+            result[result_key] = parsed
+    # Preserve source spelling TradebleShares in source_fields; canonical output
+    # uses tradeable_shares. Missing values remain null, never coerced to zero.
     return result
 
 
-def _snake_case(value: str) -> str:
-    import re
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
-
-
 def assemble_stock_summary_pages(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Require contiguous pages, stable totals, and unique tickers."""
+    """Require contiguous pages, stable totals/date, and unique tickers."""
     if not pages:
         raise ValueError("At least one Stock Summary page is required")
     assembled: list[dict[str, Any]] = []
     expected_start = 0
     expected_totals: tuple[int, int] | None = None
+    expected_market_date: str | None = None
     seen: set[str] = set()
-    for page_number, payload in enumerate(pages):
+    for payload in pages:
         rows, meta = extract_stock_summary_page(payload)
         if meta["start"] != expected_start:
             raise ValueError("Stock Summary pages are not contiguous")
@@ -147,7 +154,14 @@ def assemble_stock_summary_pages(pages: list[dict[str, Any]]) -> list[dict[str, 
         elif totals != expected_totals:
             raise ValueError("Stock Summary totals changed between pages")
         for row in rows:
+            market_date = _parse_market_date(row["Date"])
+            if expected_market_date is None:
+                expected_market_date = market_date
+            elif market_date != expected_market_date:
+                raise ValueError("Stock Summary market date changed within snapshot")
             code = str(row["StockCode"]).strip().upper()
+            if not _CODE_PATTERN.fullmatch(code):
+                raise ValueError(f"Invalid Stock Summary ticker: {code!r}")
             if code in seen:
                 raise ValueError(f"Duplicate Stock Summary ticker: {code}")
             seen.add(code)
