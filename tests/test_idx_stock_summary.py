@@ -87,6 +87,22 @@ class IdxStockSummaryParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported Stock Summary date"):
             normalize_stock_summary_row(row, retrieved_at=self.retrieved_at)
 
+    def test_rejects_non_finite_numeric_value(self):
+        row = self.row(Volume="NaN")
+        with self.assertRaisesRegex(ValueError, "Non-finite numeric field Volume"):
+            normalize_stock_summary_row(row, retrieved_at=self.retrieved_at)
+
+    def test_rejects_market_date_drift_between_pages(self):
+        with self.assertRaisesRegex(ValueError, "market date changed"):
+            assemble_stock_summary_pages([
+                page(0, [self.row("AAA", "20261214")]),
+                page(1, [self.row("BBB", "20261215")]),
+            ])
+
+    def test_rejects_invalid_ticker(self):
+        with self.assertRaisesRegex(ValueError, "Invalid StockCode"):
+            normalize_stock_summary_row(self.row("AB CD"), retrieved_at=self.retrieved_at)
+
     def test_assembles_contiguous_pages(self):
         pages = [
             page(0, [self.row("AAA")]),
