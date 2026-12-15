@@ -114,8 +114,8 @@ class IdxStockSummaryParserTests(unittest.TestCase):
     def test_rejects_page_gap(self):
         with self.assertRaisesRegex(ValueError, "not contiguous"):
             assemble_stock_summary_pages([
-                page(0, [self.row("AAA")]),
-                page(2, [self.row("BBB")]),
+                page(0, [self.row("AAA")], total=3, filtered=3),
+                page(2, [self.row("BBB")], total=3, filtered=3),
             ])
 
     def test_rejects_duplicate_ticker_across_pages(self):
