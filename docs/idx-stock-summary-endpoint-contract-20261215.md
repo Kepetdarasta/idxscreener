@@ -88,6 +88,27 @@ There is now stronger evidence that an official website Stock Summary page offer
 
 Do not treat third-party endpoint examples as authorization. Do not bypass access controls. Before using any downloaded data beyond permitted personal/research use, review the applicable IDX data terms and licensing conditions.
 
+## Licensing and data-product distinction — additional review 2026-12-15
+
+The official sources need to be read together, not as a blanket permission to automate or redistribute:
+
+1. The current public Stock Summary web page visibly exposes a Download control and a table snapshot. This establishes a user-facing website feature, but the page crawl does not reveal the downloaded file bytes, its exact terms, or permission for automated collection/redistribution.
+2. The IDX Data Services FAQ says EoD data is available on the IDX website, and separately says licensees receive IDX Equity EoD through SIPD. It lists Excel and DBF formats and says TXT distribution is no longer provided.
+3. An official IDX Data Services notice dated 27 November 2020 says the former Market Summary / Download data/Daily and T1/T2 EoD files were IDX Equity EoD data-service products, and that from 4 January 2021 those files would no longer be uploaded to the legacy data websites; customers need an IDX Data Services agreement and subscription.
+4. The official 2027 catalogue describes real-time products that include Stock Data fields such as Security Type and Board Code, and Stock Summary fields. This is a potentially authoritative licensed route for security classification and trading data, but it is a real-time product, not evidence of free EoD access. Its suitability and fees must be confirmed with IDX Data Services.
+
+Therefore:
+- Do not assume the public page's Download control is the same thing as the licensed historical IDX Equity EoD feed.
+- Do not assume that a public page download grants automated collection, storage, display, or redistribution rights.
+- For personal parser validation, a user-supplied export can be inspected offline; its source, date, format, and any usage restrictions should be retained.
+- For a commercial/production data pipeline, obtain written confirmation from IDX Data Services about permitted use, delivery channel, historical coverage, EoD vs real-time product, and whether security type/listing status fields are included.
+
+Official references:
+- IDX Data Services FAQ: https://data.idx.co.id/faq.php?p=tcZ9GP1m4XOin6N
+- IDX notice on IDX Equity EoD distribution change (27 Nov 2020): https://idxdata3.co.id/Pengumuman/Pengumuman%20Penting%21%21%21%20Terkait%20EOD%20Untuk%20Pelanggan%20Data.pdf
+- IDX Data Services Catalogue & Pricelist 2027: https://www.idx.id/media/zmopzq1r/idx-data-services-catalogue-pricelist-2027_compressed.pdf
+- Public Stock Summary page: https://www.idx.co.id/en/market-data/trading-summary/stock-summary
+
 ## Recommended architecture once access is authorized
 
 Separate the future work into three layers:
