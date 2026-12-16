@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pandas as pd
 import src.data_fetcher.yfinance_fetcher  # noqa: F401 — register submodule for patch target
+from src.data_fetcher.yfinance_fetcher import _process_df
 
 from src.data.ohlcv_repository import (
     build_indicator_sessions,
@@ -53,6 +54,12 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         self.assertAlmostEqual(float(result.loc["2026-12-08", "change_3d"]), 14.0 / 11.0 - 1.0)
         self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_avg20"]), 100.0)
         self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_ratio"]), 1.0)
+
+    def test_yahoo_processing_preserves_provider_volume_without_lot_conversion(self):
+        frame = bars(["2026-12-10", "2026-12-11"], [12500, 0])
+        processed = _process_df(frame)
+        self.assertIsNotNone(processed)
+        self.assertEqual(processed["Volume"].tolist(), [12500, 0])
 
     def test_zero_volume_raw_bar_is_preserved(self):
         raw = normalize_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
