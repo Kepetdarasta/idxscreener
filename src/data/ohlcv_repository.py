@@ -146,7 +146,6 @@ def fetch_shared_ohlcv(
     strategy modules call this repository boundary so a future authorized source
     can replace transport without changing ADMD or Swing detectors.
     """
-    import config as cfg
     from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
 
     kwargs = {"use_cache": use_cache}
