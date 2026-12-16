@@ -131,3 +131,28 @@ def get_eligible_bars(
         if _same_trade_date(frame.index, screening_date).any():
             eligible[ticker] = frame
     return eligible
+
+
+def fetch_shared_ohlcv(
+    tickers,
+    *,
+    period=None,
+    interval=None,
+    use_cache=True,
+):
+    """Fetch market bars through the canonical source adapter, then normalize once.
+
+    The Yahoo fetcher remains the transport/cache implementation for now. All
+    strategy modules call this repository boundary so a future authorized source
+    can replace transport without changing ADMD or Swing detectors.
+    """
+    import config as cfg
+    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+
+    kwargs = {"use_cache": use_cache}
+    if period is not None:
+        kwargs["period"] = period
+    if interval is not None:
+        kwargs["interval"] = interval
+    raw = fetch_ohlcv(list(tickers or []), **kwargs)
+    return normalize_bars(raw)
