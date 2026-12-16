@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.signals import accumulation, distribution, markup, markdown, risk_manager
-from src.data.ohlcv_repository import get_eligible_bars
+from src.data.ohlcv_repository import fetch_shared_ohlcv, get_eligible_bars
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +39,12 @@ def run_all(
     save_output: bool = True,
     as_of_date: date = None,             # ← hitung sinyal "seolah-olah" pada tanggal ini (backfill)
 ) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
     tickers = tickers or cfg.DEFAULT_UNIVERSE
     logger.info(f"Screening {len(tickers)} ticker — 4 sinyal ADMD")
 
     # 1. OHLCV
     logger.info("Step 1/2: Download OHLCV...")
-    ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
+    ohlcv = fetch_shared_ohlcv(tickers, use_cache=use_cache)
     if not ohlcv:
         logger.error("Tidak ada data OHLCV.")
         return pd.DataFrame()
@@ -116,13 +114,11 @@ def run_single(
     use_cache: bool = True,
     as_of_date: date = None,
 ) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
     if signal_name not in SIGNAL_FUNCS:
         raise ValueError(f"Signal tidak dikenal: '{signal_name}'. Pilih: {list(SIGNAL_FUNCS)}")
 
     tickers = tickers or cfg.DEFAULT_UNIVERSE
-    raw = fetch_ohlcv(tickers, use_cache=use_cache)
+    raw = fetch_shared_ohlcv(tickers, use_cache=use_cache)
     if not raw:
         return pd.DataFrame()
 
