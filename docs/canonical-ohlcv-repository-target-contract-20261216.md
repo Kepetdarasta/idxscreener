@@ -50,7 +50,7 @@ The existing schema has `volume`, `value`, `frequency`, and `created_at`, but no
 
 ### Volume-unit gate
 
-The SQL schema comment says `daily_ohlcv.volume` is in lots (1 lot = 100 shares). Yahoo's IDX instrument volume unit has not yet been proven from a code-level source contract or independent reconciliation. Therefore:
+The SQL schema comment says `daily_ohlcv.volume` is in lots (1 lot = 100 shares). Yahoo's IDX instrument volume unit has not yet been proven from a code-level source contract or independent reconciliation. A third-party Yahoo-derived IDX dataset describes volume as shares, but that is not sufficient proof for our production ingestion contract. Therefore:
 - Do not convert provider volume by 100 without evidence.
 - Do not insert provider volume into the DB until its unit is verified.
 - Keep `volume_unit=unknown` in the design until evidence is documented.
@@ -58,7 +58,7 @@ The SQL schema comment says `daily_ohlcv.volume` is in lots (1 lot = 100 shares)
 
 ### Price-adjustment gate
 
-The current Yahoo fetcher uses `auto_adjust=True`. The canonical contract must label this as adjusted data. A future provider that returns unadjusted OHLC must not be mixed into the same history without an explicit adjustment policy and reconciliation.
+The current Yahoo fetcher uses `auto_adjust=True` in `_download_batch` and the legacy ETL. The yfinance documentation states that this option adjusts OHLC automatically; volume is not described as adjusted by that option. The canonical contract must label Yahoo OHLC as adjusted and retain volume in its provider-native value until the unit is verified. A future provider that returns unadjusted OHLC must not be mixed into the same history without an explicit adjustment policy and reconciliation. References: https://ranaroussi.github.io/yfinance/reference/yfinance.price_history.html and https://ranaroussi.github.io/yfinance/reference/yfinance.functions.html.
 
 ## Layer boundaries
 
@@ -127,7 +127,7 @@ The sketch is conceptual; do not add these classes until the source and schema c
 
 Before creating a migration, resolve:
 1. Should provenance be columns on `daily_ohlcv` or a separate ingestion/source-observation table?
-2. Can `value` and `frequency` be NULL in the actual database constraints? The base SQL declares them NOT NULL, so a migration may be needed if unknown values are to be represented honestly.
+2. Can `value` and `frequency` be NULL in the actual database constraints? The checked-in `schema_v2.sql` declares both NOT NULL DEFAULT 0, and the legacy ETL writes zero when Yahoo does not provide them. A migration or separate source-observation model is needed if unavailable values are to be represented honestly.
 3. Should volume unit be stored per row, per source, or in a provider instrument metadata table?
 4. How should multiple sources for the same ticker/date be retained or reconciled? Current unique key supports one row per ticker/date only.
 5. What is the canonical price-adjustment policy for corporate actions?
