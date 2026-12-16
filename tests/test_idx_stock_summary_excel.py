@@ -26,7 +26,7 @@ class IdxStockSummaryExcelTests(unittest.TestCase):
         with csv_path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             writer.writerow(["stock_code"])
-            writer.writerows([["AALI"], ["ABBA"], ["DELIST?"]])
+            writer.writerows([["AALI"], ["ABBA"], ["DELT"]])
         return xlsx, csv_path
 
     def row(self, code, date="16 Des 2026", volume=100, frequency=5):
@@ -58,7 +58,7 @@ class IdxStockSummaryExcelTests(unittest.TestCase):
             self.assertEqual(result["row_count"], 3)
             self.assertEqual(result["matched_baseline_codes"], ["AALI", "ABBA"])
             self.assertEqual(result["new_codes_quarantined"], ["NEW1"])
-            self.assertEqual(result["baseline_codes_absent_from_daily_export"], ["DELIST?"])
+            self.assertEqual(result["baseline_codes_absent_from_daily_export"], ["DELT"])
             self.assertIn("NOT evidence of delisting", result["delisting_policy"])
             self.assertFalse(result["database_write_performed"])
             self.assertEqual(result["rows"][1]["volume"], 0.0)
