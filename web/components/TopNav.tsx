@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
-  { href: "/", label: "Siklus ADMD" },
+  { href: "/", label: "Dashboard" },
+  { href: "/siklus", label: "Siklus ADMD" },
   { href: "/all", label: "Semua saham" },
   { href: "/cross-ma", label: "Cross MA" },
   { href: "/kombinasi", label: "Kombinasi" },
@@ -14,7 +15,7 @@ const TABS = [
 
 export default function TopNav() {
   const p = usePathname();
-  const active = (h: string) => (h === "/" ? p === "/" || p.startsWith("/stocks") : p.startsWith(h));
+  const active = (h: string) => h === "/" ? p === "/" : p.startsWith(h) || (h === "/siklus" && p.startsWith("/stocks"));
   return (
     <nav className="tabs" aria-label="Menu utama">
       {TABS.map((t) => (
