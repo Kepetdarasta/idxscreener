@@ -327,7 +327,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test dependency
-        run: python -m pip install --disable-pip-version-check pandas psycopg2-binary python-dotenv
+        run: python -m pip install --disable-pip-version-check pandas psycopg2-binary python-dotenv openpyxl
       - name: Compile Python source and tests
         run: python -m compileall -q src tests
       - name: Run Shared OHLCV tests
