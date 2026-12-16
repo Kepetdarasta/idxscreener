@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import pandas as pd
+import src.data_fetcher.yfinance_fetcher  # noqa: F401 — register submodule for patch target
 
 from src.data.ohlcv_repository import (
     build_indicator_sessions,
