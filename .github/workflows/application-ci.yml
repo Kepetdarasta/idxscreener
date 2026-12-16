@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - chore/staging-schema-audit-workflow
+      - feature/hybrid-preview-foundation
     paths:
       - "src/**"
       - "tests/**"
