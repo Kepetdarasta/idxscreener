@@ -7,6 +7,7 @@ export const revalidate = 900;
 
 const MODULES = [
   { title: "Siklus ADMD", detail: "Akumulasi, mark up, distribusi, dan mark down berbasis harga dan volume.", status: "Tersedia · heuristik", href: "/siklus" },
+  { title: "Data Freshness Monitor", detail: "Tanggal candle terakhir, volume nol, data tertinggal, dan saham tanpa histori.", status: "Tersedia · read-only", href: "/data-health" },
   { title: "Swing & Cross MA", detail: "Pemantauan MA5/MA20, MACD, dan status posisi simulasi.", status: "Tersedia · perlu validasi strategi", href: "/cross-ma" },
   { title: "Kombinasi indikator", detail: "Menyandingkan fase ADMD dengan status swing.", status: "Tersedia · belum terbukti menambah edge", href: "/kombinasi" },
   { title: "Fundamental analysis", detail: "Laporan keuangan, pertumbuhan, profitabilitas, dan kualitas bisnis.", status: "Belum tersedia", href: null },
