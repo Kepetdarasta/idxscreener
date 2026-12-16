@@ -37,3 +37,28 @@ The offline adapter:
 
 ## Safety
 This is offline parsing/reconciliation only. No Neon STAGING write, production access, ETL run, live endpoint access, or merge was performed.
+
+
+## Actual baseline reconciliation — 2026-12-16
+
+The uploaded workbook was compared offline, code-by-code, with the frozen repository baseline `data/universe/idx_universe_codes_20261213.csv` (944 unique codes).
+
+| Result | Count |
+|---|---:|
+| Codes in baseline | 944 |
+| Unique codes in 16 Dec export | 946 |
+| Baseline codes matched in export | 944 |
+| Baseline codes absent from export | 0 |
+| Codes in export not in baseline | 2 |
+
+All 944 historical baseline codes are present in the 16 December export. Therefore, this reconciliation found **no baseline ticker that needs a delisting investigation because of absence**.
+
+The two additional codes are:
+- `ANDA` — Andalan Artha Primanusa Tbk.
+- `GOTOM` — MVS GoTo Gojek Tokopedia Tbk.
+
+Both are quarantined as new-to-baseline observations pending independent master/listing/class verification. `GOTOM` has zero volume and zero frequency in this snapshot; that is not treated as delisting or grounds for deletion. `ANDA` has positive volume and frequency; presence/trading activity still does not independently prove ordinary-share classification.
+
+Workbook SHA-256: `b8a5f28b9f7d8187577ccca22c5ee1d6dbe80597e1fc25a90583cfe287ea134b`.
+
+This reconciliation is a read-only comparison of the uploaded workbook and frozen CSV baseline. It does not update the candidate CSV, stock master, listing status, or database.
