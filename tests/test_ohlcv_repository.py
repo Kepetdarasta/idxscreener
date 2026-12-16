@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
 from src.data.ohlcv_repository import (
     build_indicator_sessions,
+    fetch_shared_ohlcv,
     get_eligible_bars,
     normalize_bars,
     truncate_bars,
@@ -97,6 +99,28 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         master_active = {"ABCD": True}
         get_eligible_bars({"ABCD": bars(["2026-12-10"], [10])}, "2026-12-11")
         self.assertTrue(master_active["ABCD"])
+
+
+    @patch("src.data_fetcher.yfinance_fetcher.fetch_ohlcv")
+    def test_shared_fetch_boundary_normalizes_source_data(self, fetch_mock):
+        fetch_mock.return_value = {
+            "aali": bars(["2026-12-15", "2026-12-16"], [100, 0])
+        }
+        result = fetch_shared_ohlcv(["AALI"], period="9mo", use_cache=False)
+        self.assertIn("AALI", result)
+        self.assertEqual(len(result["AALI"]), 2)
+        self.assertEqual(int(result["AALI"].iloc[-1]["Volume"]), 0)
+        fetch_mock.assert_called_once_with(["AALI"], use_cache=False, period="9mo")
+
+    @patch("src.data_fetcher.yfinance_fetcher.fetch_ohlcv")
+    def test_shared_fetch_boundary_keeps_policy_a_separate(self, fetch_mock):
+        fetch_mock.return_value = {
+            "AALI": bars(["2026-12-15", "2026-12-16"], [100, 0])
+        }
+        raw = fetch_shared_ohlcv(["AALI"], use_cache=False)
+        eligible = get_eligible_bars(raw, "2026-12-16")
+        self.assertNotIn("AALI", eligible)
+        self.assertEqual(int(raw["AALI"].iloc[-1]["Volume"]), 0)
 
 
 if __name__ == "__main__":
