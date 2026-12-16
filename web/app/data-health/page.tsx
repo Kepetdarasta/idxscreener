@@ -36,8 +36,8 @@ export default async function DataHealth() {
 
   const globalDate = result[0]?.globalDate ?? null;
   const noHistory = result.filter((r) => !r.latestDate);
-  const currentPositive = result.filter((r) => r.latestDate === globalDate && (r.volume ?? 0) > 0);
-  const currentZero = result.filter((r) => r.latestDate === globalDate && (r.volume ?? 0) <= 0);
+  const currentPositive = result.filter((r) => !!globalDate && r.latestDate === globalDate && (r.volume ?? 0) > 0);
+  const currentZero = result.filter((r) => !!globalDate && r.latestDate === globalDate && (r.volume ?? 0) <= 0);
   const behind = result.filter((r) => !!r.latestDate && r.latestDate !== globalDate);
   const distribution = new Map<string, number>();
   for (const r of result) {
