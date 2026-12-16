@@ -6,6 +6,7 @@ const TABS = [
   { href: "/", label: "Dashboard" },
   { href: "/siklus", label: "Siklus ADMD" },
   { href: "/all", label: "Semua saham" },
+  { href: "/data-health", label: "Data Freshness" },
   { href: "/cross-ma", label: "Cross MA" },
   { href: "/kombinasi", label: "Kombinasi" },
   { href: "/heatmap", label: "Heatmap sektor" },
