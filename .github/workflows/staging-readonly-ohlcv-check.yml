@@ -1,0 +1,178 @@
+name: Neon STAGING Read-only OHLCV Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Confirm that this check may connect to Neon STAGING only"
+        required: true
+        type: choice
+        options:
+          - I_CONFIRM_STAGING_READ_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-readonly-ohlcv-verification
+  cancel-in-progress: false
+
+jobs:
+  verify-readonly:
+    name: Verify dedicated hybrid_preview_ro access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require explicit STAGING confirmation
+        shell: bash
+        env:
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRM_STAGING" != "I_CONFIRM_STAGING_READ_ONLY" ]]; then
+            echo "::error::Explicit STAGING-only confirmation is required."
+            exit 1
+          fi
+
+      - name: Validate and configure dedicated read-only URL
+        shell: bash
+        env:
+          STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${STAGING_OHLCV_READONLY_DATABASE_URL:-}" ]]; then
+            echo "::error::Repository secret STAGING_OHLCV_READONLY_DATABASE_URL is not configured."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          raw = os.environ["STAGING_OHLCV_READONLY_DATABASE_URL"]
+          parsed = urlsplit(raw)
+          if parsed.scheme not in ("postgres", "postgresql"):
+              raise SystemExit("Refusing connection: expected a PostgreSQL URL.")
+          if not parsed.hostname or not parsed.hostname.endswith(".neon.tech"):
+              raise SystemExit("Refusing connection: host is not a Neon endpoint.")
+          if unquote(parsed.path.lstrip("/")) != "neondb":
+              raise SystemExit("Refusing connection: database must be neondb.")
+          if unquote(parsed.username or "") != "hybrid_preview_ro":
+              raise SystemExit("Refusing connection: role must be hybrid_preview_ro.")
+          if not parsed.password:
+              raise SystemExit("Refusing connection: password is missing.")
+
+          values = {
+              "PGHOST": parsed.hostname,
+              "PGPORT": str(parsed.port or 5432),
+              "PGDATABASE": "neondb",
+              "PGUSER": "hybrid_preview_ro",
+              "PGPASSWORD": unquote(parsed.password),
+              "PGSSLMODE": "require",
+              "PGCONNECT_TIMEOUT": "15",
+              "PGAPPNAME": "idxscreener_staging_readonly_verification",
+              "PGOPTIONS": "-c default_transaction_read_only=on",
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              for key, value in values.items():
+                  if "\n" in value or "\r" in value:
+                      raise SystemExit(f"Invalid newline in {key}.")
+                  env_file.write(f"{key}={value}\n")
+          print(f"::add-mask::{values['PGPASSWORD']}")
+          print("Read-only Neon URL validated; credential values are masked.")
+          PY
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Verify role, transaction, and least-privilege grants
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -P pager=off <<'SQL'
+          DO $$
+          DECLARE
+            role_row record;
+            allowed text[] := ARRAY[
+              'stocks',
+              'daily_ohlcv',
+              'market_index',
+              'phase_history',
+              'screening_results',
+              'swing_trades',
+              'v_screening_latest'
+            ];
+            obj record;
+          BEGIN
+            SELECT current_database() AS db, current_user AS role_name,
+                   current_setting('transaction_read_only') AS read_only
+              INTO role_row;
+            IF role_row.db <> 'neondb'
+               OR role_row.role_name <> 'hybrid_preview_ro'
+               OR role_row.read_only <> 'on' THEN
+              RAISE EXCEPTION
+                'Identity/read-only check failed: db=%, role=%, read_only=%',
+                role_row.db, role_row.role_name, role_row.read_only;
+            END IF;
+
+            IF has_schema_privilege(current_user, 'public', 'CREATE') THEN
+              RAISE EXCEPTION 'hybrid_preview_ro unexpectedly has CREATE on public';
+            END IF;
+            IF NOT has_schema_privilege(current_user, 'public', 'USAGE') THEN
+              RAISE EXCEPTION 'hybrid_preview_ro lacks USAGE on public';
+            END IF;
+
+            SELECT * INTO role_row FROM pg_roles WHERE rolname = current_user;
+            IF role_row.rolsuper OR role_row.rolcreatedb OR role_row.rolcreaterole
+               OR role_row.rolreplication OR role_row.rolbypassrls OR NOT role_row.rolcanlogin THEN
+              RAISE EXCEPTION 'Role attributes are not least-privilege';
+            END IF;
+
+            IF EXISTS (
+              SELECT 1
+              FROM pg_auth_members am
+              JOIN pg_roles member_role ON member_role.oid = am.member
+              WHERE member_role.rolname = current_user
+            ) THEN
+              RAISE EXCEPTION 'Read-only role unexpectedly inherits another role';
+            END IF;
+
+            FOR obj IN
+              SELECT c.relname, c.oid
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relkind IN ('r','p','v','m','f')
+            LOOP
+              IF obj.relname = ANY(allowed) THEN
+                IF NOT has_table_privilege(current_user, obj.oid, 'SELECT') THEN
+                  RAISE EXCEPTION 'Missing SELECT on required object %', obj.relname;
+                END IF;
+              ELSIF has_table_privilege(current_user, obj.oid, 'SELECT') THEN
+                RAISE EXCEPTION 'Unexpected SELECT on object %', obj.relname;
+              END IF;
+
+              IF has_table_privilege(current_user, obj.oid, 'INSERT')
+                 OR has_table_privilege(current_user, obj.oid, 'UPDATE')
+                 OR has_table_privilege(current_user, obj.oid, 'DELETE')
+                 OR has_table_privilege(current_user, obj.oid, 'TRUNCATE')
+                 OR has_table_privilege(current_user, obj.oid, 'REFERENCES')
+                 OR has_table_privilege(current_user, obj.oid, 'TRIGGER') THEN
+                RAISE EXCEPTION 'Unexpected write/DDL privilege on object %', obj.relname;
+              END IF;
+            END LOOP;
+          END $$;
+
+          SELECT
+            current_database() AS database_name,
+            current_user AS role_name,
+            current_setting('transaction_read_only') AS transaction_read_only,
+            (SELECT COUNT(*) FROM public.stocks) AS stocks_rows,
+            (SELECT COUNT(*) FROM public.daily_ohlcv) AS ohlcv_rows,
+            (SELECT COUNT(DISTINCT stock_code) FROM public.daily_ohlcv) AS ohlcv_tickers,
+            (SELECT MAX(trade_date) FROM public.daily_ohlcv) AS latest_ohlcv_date;
+          SQL
