@@ -510,6 +510,10 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
 
     conn = None
     try:
+        # Fail before any database write if the separate read-only strategy
+        # credential is not configured for the selected STAGING environment.
+        from src.data.neon_ohlcv_reader import validate_staging_readonly_config
+        validate_staging_readonly_config()
         conn = get_conn()
 
         # Step 1 — Master saham
