@@ -123,7 +123,7 @@ export async function getStockDetail(codeRaw: string): Promise<StockDetailData |
   const r2 = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
   const indicators = new Map(eligibleBars.map((b, i) => [b.d, { ma5: r2(ma5[i]), ma20: r2(ma20[i]) }]));
   const prices: PricePoint[] = bars.slice(-120).map((b) => ({
-    d: b.d, close: b.c,
+    d: b.d, close: b.v > 0 ? b.c : null,
     ma5: indicators.get(b.d)?.ma5 ?? null,
     ma20: indicators.get(b.d)?.ma20 ?? null,
   }));
