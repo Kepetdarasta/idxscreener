@@ -43,14 +43,16 @@ The reader never falls back to `DATABASE_URL` or `STAGING_DATABASE_URL`. A missi
 - `etl_swing.py`: the position tracker now reads its history from the same Neon STAGING adapter.
 - `web/lib/data.ts` and `web/app/data-health/page.tsx`: remain database readers; no direct Yahoo strategy fetch is introduced in the web runtime.
 - `src/data/market_data_contract.py`: records provider, fetch time, price-adjustment state and volume-unit state. Neon-persisted rows currently remain `unknown` for price adjustment and volume unit; the schema comment alone is not sufficient evidence to label historical volume as lots or shares.
+- `src/data/ohlcv_repository.py`: derives `return_1d`, `change_3d`, `change_5d`, `vol_avg20`, `vol_ratio`, and `high_5d` after Policy A filtering. These features are now built from raw OHLCV at the repository boundary, so the ADMD detectors receive the same feature columns whether the raw input came from Yahoo or Neon.
+- `etl_swing.py`: no longer calls the legacy `sync_stocks()` blocker. It consumes the already-reviewed master via persisted `daily_ohlcv`; it does not create or upsert master records. The ETL-wide `sync_stocks()` blocker remains unchanged in `etl_pipeline.py`.
 
 ## Swing tracker history guard
 
 `save_swing_trades()` performs a full-table replacement. A short source history must therefore never be allowed to replace the existing two-year tracker.
 
-The tracker now requires at least `SWING_TRACK_MIN_SESSIONS = 400` positive-volume sessions for every eligible ticker before it calls `save_swing_trades()`. When coverage is shorter, it logs a warning and leaves the existing `swing_trades` table untouched.
+The tracker now requires **every requested ticker** to have an exact-date positive-volume bar and at least `SWING_TRACK_MIN_SESSIONS = 400` positive-volume sessions before it calls `save_swing_trades()`. A missing exact-date ticker or a short-history ticker causes the function to log a warning and leave the entire existing `swing_trades` table untouched.
 
-The current inspected STAGING snapshot contains 4,447 OHLCV rows for 45 stocks, spanning 2026-06-22 through 2026-12-16. That is not sufficient evidence for the configured two-year tracker. The coverage guard is expected to stop a full tracker rebuild on this snapshot.
+The current inspected STAGING snapshot contains 4,447 OHLCV rows for 45 stocks, spanning 2026-06-22 through 2026-12-16. That is not sufficient evidence for the configured two-year tracker. PTPP also lacks a positive-volume bar on the latest global date. The coverage guard is therefore expected to stop a full tracker rebuild on this snapshot.
 
 ## Safety and execution status
 
@@ -64,6 +66,6 @@ The current inspected STAGING snapshot contains 4,447 OHLCV rows for 45 stocks, 
 
 1. Run the Python compile and unit-test workflow for this branch.
 2. Verify Preview Vercel deployment status for the latest commit.
-3. Confirm the STAGING-only read-only environment variable is configured before any future strategy ETL test.
+3. Configure the separate GitHub Actions secret `STAGING_OHLCV_READONLY_DATABASE_URL` using the Preview Neon `hybrid_preview_ro` connection before any future strategy ETL test. It is not currently configured by this change; no secrets were added or changed.
 4. Reconcile Yahoo ingress adjustment/volume semantics with Neon historical rows before trusting long-range ADMD/Swing backtests.
 5. Only after adequate history exists and the user separately approves writes, test the ETL writer against STAGING.
