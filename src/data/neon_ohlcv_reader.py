@@ -85,18 +85,21 @@ def fetch_neon_staging_ohlcv(
     conn = _connect_staging(connection_factory)
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT stock_code, trade_date, open_price, high_price,
-                       low_price, close_price, volume
-                FROM daily_ohlcv
-                WHERE stock_code = ANY(%s)
-                  AND (%s IS NULL OR trade_date >= %s)
-                  AND (%s IS NULL OR trade_date <= %s)
-                ORDER BY stock_code, trade_date
-                """,
-                (codes, start_date, start_date, end_date, end_date),
-            )
+            query = [
+                "SELECT stock_code, trade_date, open_price, high_price,",
+                "       low_price, close_price, volume",
+                "FROM daily_ohlcv",
+                "WHERE stock_code = ANY(%s)",
+            ]
+            params = [codes]
+            if start_date is not None:
+                query.append("AND trade_date >= %s")
+                params.append(start_date)
+            if end_date is not None:
+                query.append("AND trade_date <= %s")
+                params.append(end_date)
+            query.append("ORDER BY stock_code, trade_date")
+            cur.execute("\\n".join(query), tuple(params))
             records = cur.fetchall()
     finally:
         conn.close()
