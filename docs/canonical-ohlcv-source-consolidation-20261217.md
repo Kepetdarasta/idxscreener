@@ -36,6 +36,8 @@ The read-only adapter requires all of the following before opening a connection:
 
 The reader never falls back to `DATABASE_URL` or `STAGING_DATABASE_URL`. A missing or invalid read-only URL is a hard error; it must not silently switch to Yahoo.
 
+Both ETL orchestrators call `validate_staging_readonly_config()` before opening the writer connection. If the dedicated reader secret is missing or invalid, they stop before any ETL database operation. The secret is not currently configured through this code change; GitHub secrets were not created or altered.
+
 ## Consumer changes
 
 - `src/signals/screener.py`: `run_all()` and `run_single()` can accept a caller-supplied canonical OHLCV mapping. The ADMD ETL orchestration supplies rows read from Neon STAGING after ingestion.
@@ -64,8 +66,9 @@ The current inspected STAGING snapshot contains 4,447 OHLCV rows for 45 stocks, 
 
 ## Remaining validation
 
-1. Run the Python compile and unit-test workflow for this branch.
+1. Confirm the latest Python compile and unit-test workflow and the Next.js lint, type-check and build jobs.
 2. Verify Preview Vercel deployment status for the latest commit.
 3. Configure the separate GitHub Actions secret `STAGING_OHLCV_READONLY_DATABASE_URL` using the Preview Neon `hybrid_preview_ro` connection before any future strategy ETL test. It is not currently configured by this change; no secrets were added or changed.
 4. Reconcile Yahoo ingress adjustment/volume semantics with Neon historical rows before trusting long-range ADMD/Swing backtests.
-5. Only after adequate history exists and the user separately approves writes, test the ETL writer against STAGING.
+5. Collect or backfill sufficient OHLCV history on STAGING under a separately approved process before allowing a full `swing_trades` recomputation.
+6. Only after the ordinary-share master gate and explicit write approval are satisfied, test the ETL writer against STAGING.
