@@ -97,21 +97,17 @@ def build_indicator_sessions(data: Mapping[str, pd.DataFrame], as_of_date=None) 
         if selected.empty:
             continue
 
-        # Recalculate known ADMD derived fields on active sessions only.
-        # This prevents zero-volume raw rows from contaminating rolling windows.
-        if "return_1d" in selected.columns:
-            selected["return_1d"] = selected["Close"].pct_change()
-        if "change_3d" in selected.columns:
-            selected["change_3d"] = selected["Close"].pct_change(3)
-        if "change_5d" in selected.columns:
-            selected["change_5d"] = selected["Close"].pct_change(5)
-        if "vol_avg20" in selected.columns:
-            selected["vol_avg20"] = selected["Volume"].rolling(20, min_periods=5).mean()
-        if "vol_ratio" in selected.columns:
-            average = selected["Volume"].rolling(20, min_periods=5).mean()
-            selected["vol_ratio"] = selected["Volume"] / average
-        if "high_5d" in selected.columns:
-            selected["high_5d"] = selected["High"].shift(1).rolling(5, min_periods=3).max()
+        # Derive all shared ADMD features here, regardless of provider schema.
+        # Neon raw rows do not carry Yahoo's feature-engineered columns; deriving
+        # them at this repository boundary ensures every source has the same
+        # input contract. Calculate only after Policy A filtering so zero-volume
+        # records cannot contaminate return/volume rolling windows.
+        selected["return_1d"] = selected["Close"].pct_change()
+        selected["change_3d"] = selected["Close"].pct_change(3)
+        selected["change_5d"] = selected["Close"].pct_change(5)
+        selected["vol_avg20"] = selected["Volume"].rolling(20, min_periods=5).mean()
+        selected["vol_ratio"] = selected["Volume"] / selected["vol_avg20"]
+        selected["high_5d"] = selected["High"].shift(1).rolling(5, min_periods=3).max()
 
         result[ticker] = selected
     return result
