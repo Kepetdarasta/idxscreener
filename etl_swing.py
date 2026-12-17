@@ -154,6 +154,9 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
 
     conn = None
     try:
+        # Fail before opening the writer connection or changing swing tables.
+        from src.data.neon_ohlcv_reader import validate_staging_readonly_config
+        validate_staging_readonly_config()
         conn = get_conn()
         # Swing consumes the already-reviewed stock master through daily_ohlcv.
         # Do not invoke the legacy ticker-only master writer from this pipeline.
