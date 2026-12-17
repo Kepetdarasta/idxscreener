@@ -38,7 +38,8 @@ def _validate_readonly_url(url: str) -> None:
         raise EnvironmentError(f"{READONLY_ENV} is missing a password.")
 
 
-def _connect_staging(connection_factory: Callable | None = None):
+def validate_staging_readonly_config() -> str:
+    """Validate the dedicated read-only STAGING URL without opening a connection."""
     target = os.getenv("IDX_ETL_TARGET", "").strip().upper()
     if target != "STAGING":
         raise EnvironmentError(
@@ -52,6 +53,11 @@ def _connect_staging(connection_factory: Callable | None = None):
             "DATABASE_URL and STAGING_DATABASE_URL are never fallbacks."
         )
     _validate_readonly_url(url)
+    return url
+
+
+def _connect_staging(connection_factory: Callable | None = None):
+    url = validate_staging_readonly_config()
 
     if connection_factory is None:
         import psycopg2
