@@ -12,6 +12,8 @@ on:
       - "requirements.txt"
       - "web/**"
       - ".github/workflows/application-ci.yml"
+      - ".github/workflows/etl_pipeline.yml"
+      - ".github/workflows/staging-readonly-ohlcv-check.yml"
   pull_request:
     branches:
       - main
