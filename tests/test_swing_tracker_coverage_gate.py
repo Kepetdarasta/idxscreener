@@ -40,6 +40,22 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         self.assertEqual(result, 0)
         save.assert_not_called()
 
+    def test_missing_exact_date_ticker_never_replaces_tracker_table(self):
+        trade_date = date(2026, 12, 16)
+        batch = make_batch(420, trade_date)
+        conn = object()
+        with (
+            patch("src.data.ohlcv_repository.fetch_ohlcv_batch", return_value=batch),
+            patch("config.SWING_TRACK_MIN_SESSIONS", 400),
+            patch("src.swing.trend_tracker.track_all") as track,
+            patch.object(etl_swing, "save_swing_trades") as save,
+        ):
+            result = etl_swing.update_trend_tracker(conn, ["AALI", "BBCA"], trade_date)
+
+        self.assertEqual(result, 0)
+        track.assert_not_called()
+        save.assert_not_called()
+
     def test_sufficient_neon_history_allows_tracker_recompute(self):
         trade_date = date(2026, 12, 16)
         batch = make_batch(420, trade_date)
