@@ -18,9 +18,9 @@ export default async function DataHealth() {
     SELECT
       s.stock_code AS code,
       s.stock_name AS name,
-      to_char(last_bar.trade_date, 'YYYY-MM-DD') AS latest_date,
+      to_char(last_bar.trade_date, 'YYYY-MM-DD') AS "latestDate",
       last_bar.volume::float AS volume,
-      to_char(g.latest_date, 'YYYY-MM-DD') AS global_date
+      to_char(g.latest_date, 'YYYY-MM-DD') AS "globalDate"
     FROM stocks s
     CROSS JOIN global_date g
     LEFT JOIN LATERAL (
