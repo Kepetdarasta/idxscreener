@@ -98,22 +98,29 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
         return 0
 
     # save_swing_trades performs a full-table replacement. Do not replace a
-    # two-year tracker with a shorter Neon history: that would erase or distort
-    # older positions. Wait for sufficient persisted history across all eligible
-    # tickers before allowing a full recomputation.
+    # two-year tracker with a partial universe or shorter Neon history: that
+    # would erase or distort older positions. Every requested ticker must have
+    # an exact-date positive-volume bar and sufficient persisted history.
     import config as cfg
     minimum = int(getattr(cfg, "SWING_TRACK_MIN_SESSIONS", 400))
+    expected_codes = {str(code).strip().upper() for code in tickers if str(code).strip()}
+    eligible_codes = set(ohlcv)
+    missing_codes = sorted(expected_codes - eligible_codes)
     short_history = {
         code: len(frame)
         for code, frame in ohlcv.items()
         if len(frame) < minimum
     }
-    if short_history:
-        sample = ", ".join(f"{code}={count}" for code, count in sorted(short_history.items())[:8])
+    if missing_codes or short_history:
+        missing_sample = ", ".join(missing_codes[:8]) or "-"
+        short_sample = ", ".join(
+            f"{code}={count}" for code, count in sorted(short_history.items())[:8]
+        ) or "-"
         logger.warning(
-            "Tracker posisi tidak diperbarui: %d/%d ticker memiliki < %d sesi positif "
-            "di Neon STAGING (contoh: %s). Tabel swing_trades tidak disentuh.",
-            len(short_history), len(ohlcv), minimum, sample,
+            "Tracker posisi tidak diperbarui: missing_exact_date=%d, short_history=%d, "
+            "minimum=%d; missing=[%s]; short=[%s]. Tabel swing_trades tidak disentuh.",
+            len(missing_codes), len(short_history), minimum,
+            missing_sample, short_sample,
         )
         return 0
 
