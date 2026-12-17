@@ -51,6 +51,45 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_avg20"]), 100.0)
         self.assertAlmostEqual(float(result.loc["2026-12-08", "vol_ratio"]), 1.0)
 
+    def test_raw_neon_ohlcv_gets_complete_admd_features_after_policy_a(self):
+        dates = pd.bdate_range("2026-10-01", periods=30)
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0 + i for i in range(30)],
+                "High": [101.0 + i for i in range(30)],
+                "Low": [99.0 + i for i in range(30)],
+                "Close": [100.0 + i for i in range(30)],
+                "Volume": [1000.0] * 30,
+            },
+            index=dates,
+        )
+        # A zero-volume outlier must remain in raw history but not poison
+        # any derived active-session feature.
+        frame.iloc[20, frame.columns.get_loc("High")] = 9999.0
+        frame.iloc[20, frame.columns.get_loc("Close")] = 9990.0
+        frame.iloc[20, frame.columns.get_loc("Volume")] = 0.0
+
+        raw = normalize_bars({"AALI": frame})
+        active = build_indicator_sessions(raw)["AALI"]
+
+        self.assertEqual(len(raw["AALI"]), 30)
+        self.assertEqual(len(active), 29)
+        for column in (
+            "return_1d", "change_3d", "change_5d",
+            "vol_avg20", "vol_ratio", "high_5d",
+        ):
+            self.assertIn(column, active.columns)
+
+        self.assertEqual(float(active["Volume"].iloc[-1]), 1000.0)
+        self.assertAlmostEqual(float(active["vol_ratio"].iloc[-1]), 1.0)
+        self.assertLess(float(active["high_5d"].iloc[-1]), 9999.0)
+
+        active_closes = active["Close"]
+        expected_change_3d = active_closes.iloc[-1] / active_closes.iloc[-4] - 1
+        expected_change_5d = active_closes.iloc[-1] / active_closes.iloc[-6] - 1
+        self.assertAlmostEqual(float(active["change_3d"].iloc[-1]), expected_change_3d)
+        self.assertAlmostEqual(float(active["change_5d"].iloc[-1]), expected_change_5d)
+
     def test_zero_volume_raw_bar_is_preserved(self):
         raw = normalize_bars({"ABCD": bars(["2026-12-10", "2026-12-11"], [100, 0])})
         self.assertEqual(len(raw["ABCD"]), 2)
