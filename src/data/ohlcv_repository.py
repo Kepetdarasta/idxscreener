@@ -131,3 +131,58 @@ def get_eligible_bars(
         if _same_trade_date(frame.index, screening_date).any():
             eligible[ticker] = frame
     return eligible
+
+
+def fetch_ohlcv_batch(
+    tickers,
+    *,
+    source: str,
+    period: str | None = None,
+    interval: str | None = None,
+    use_cache: bool = True,
+    start_date=None,
+    end_date=None,
+    connection_factory=None,
+):
+    """Fetch canonical raw bars from one explicitly selected source.
+
+    neon_staging reads the persisted STAGING daily_ohlcv table using the
+    dedicated read-only role. yahoo_finance is retained only for explicit
+    provider-ingestion/research paths. No silent source fallback is permitted.
+    """
+    from src.data.market_data_contract import CanonicalOhlcvBatch, SourceProvenance
+
+    codes = sorted({str(t).strip().upper() for t in (tickers or []) if str(t).strip()})
+    if source == "neon_staging":
+        from src.data.neon_ohlcv_reader import fetch_neon_staging_ohlcv
+
+        return fetch_neon_staging_ohlcv(
+            codes,
+            start_date=start_date,
+            end_date=end_date,
+            connection_factory=connection_factory,
+        )
+
+    if source == "yahoo_finance":
+        from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+
+        if not codes:
+            return CanonicalOhlcvBatch(
+                bars={},
+                provenance=SourceProvenance.yahoo_daily(),
+            )
+        kwargs = {"use_cache": use_cache}
+        if period is not None:
+            kwargs["period"] = period
+        if interval is not None:
+            kwargs["interval"] = interval
+        raw = fetch_ohlcv(codes, **kwargs)
+        return CanonicalOhlcvBatch(
+            bars=normalize_bars(raw),
+            provenance=SourceProvenance.yahoo_daily(),
+        )
+
+    raise ValueError(
+        "Unsupported OHLCV source. Choose explicitly: neon_staging or yahoo_finance."
+    )
+
