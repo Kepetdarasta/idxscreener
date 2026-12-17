@@ -78,18 +78,30 @@ def save_swing_trades(conn, rows: list, as_of: date) -> int:
 
 def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
     """Lacak posisi MA5/MA20 + MACD dari histori panjang (SWING_TRACK_PERIOD) s.d. trade_date."""
-    import config as cfg
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+    from src.data.ohlcv_repository import fetch_ohlcv_batch, get_eligible_bars
     from src.swing.trend_tracker import track_all
-    from src.data.ohlcv_repository import get_eligible_bars
 
-    raw_ohlcv = fetch_ohlcv(tickers, period=getattr(cfg, "SWING_TRACK_PERIOD", "2y"), use_cache=False)
-    # Policy A applies to tracker inputs too: exact-date positive-volume bars
-    # are required, and zero-volume sessions are excluded from indicator history.
-    ohlcv = get_eligible_bars(raw_ohlcv, trade_date) if raw_ohlcv else {}
+    batch = fetch_ohlcv_batch(
+        tickers,
+        source="neon_staging",
+        end_date=trade_date,
+    )
+    # Policy A applies to tracker inputs too: only exact-date positive-volume
+    # bars are eligible, while raw zero-volume history remains stored in Neon.
+    ohlcv = get_eligible_bars(batch.bars, trade_date) if batch.bars else {}
     if not ohlcv:
-        logger.warning("Tracker posisi: tidak ada data harga — tabel swing_trades dibiarkan apa adanya")
+        logger.warning(
+            "Tracker posisi: tidak ada bar positif pada tanggal %s dari Neon STAGING; "
+            "swing_trades dibiarkan apa adanya.",
+            trade_date,
+        )
         return 0
+    logger.info(
+        "Tracker source=%s; tickers=%d; eligible=%d",
+        batch.provenance.source,
+        len(batch.bars),
+        len(ohlcv),
+    )
     return save_swing_trades(conn, track_all(ohlcv), trade_date)
 
 
@@ -116,11 +128,11 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
         conn = get_conn()
         sync_stocks(conn, tickers)   # jaga FK stock_code kalau swing dijalankan lebih dulu
 
-        ohlcv = load_history(tickers, as_of_date=trade_date)
+        ohlcv = load_history(tickers, as_of_date=trade_date, source="neon_staging")
         if not ohlcv:
             logger.warning(f"Tidak ada bar {trade_date} (libur bursa atau yfinance gagal) — skip")
             log_etl_run(conn, trade_date, PROCESS_NAME, "partial", total=len(tickers),
-                        error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
+                        error="Tidak ada bar positif pada tanggal ini di Neon STAGING (libur bursa / OHLCV belum tersedia)",
                         started_at=started_at)
             return True
 
