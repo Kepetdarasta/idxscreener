@@ -73,11 +73,8 @@ def fetch_neon_staging_ohlcv(
                 source="neon_staging_daily_ohlcv",
                 fetched_at=fetched_at or datetime.now(timezone.utc),
                 price_adjustment="unknown",
-                volume_unit="lots",
-                volume_unit_evidence=(
-                    "STAGING daily_ohlcv.volume schema comment: volume stored in lots "
-                    "(1 lot = 100 shares); this describes stored schema, not upstream source."
-                ),
+                volume_unit="unknown",
+                volume_unit_evidence=None,
                 source_version="staging-schema-audit-20261216",
             ),
         )
@@ -123,11 +120,8 @@ def fetch_neon_staging_ohlcv(
         source="neon_staging_daily_ohlcv",
         fetched_at=fetched_at or datetime.now(timezone.utc),
         price_adjustment="unknown",
-        volume_unit="lots",
-        volume_unit_evidence=(
-            "STAGING daily_ohlcv.volume schema comment: volume stored in lots "
-            "(1 lot = 100 shares); this describes stored schema, not upstream source."
-        ),
+        volume_unit="unknown",
+        volume_unit_evidence=None,
         source_version="staging-schema-audit-20261216",
     )
     return CanonicalOhlcvBatch(bars=bars, provenance=provenance)
