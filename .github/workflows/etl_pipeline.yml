@@ -51,6 +51,7 @@ jobs:
         env:
           IDX_ETL_TARGET: STAGING
           STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
         run: |
           if [ "${{ inputs.backfill }}" != "" ] && [ "${{ inputs.backfill }}" != "0" ]; then
             python etl_pipeline.py --backfill ${{ inputs.backfill }}
@@ -65,6 +66,7 @@ jobs:
         env:
           IDX_ETL_TARGET: STAGING
           STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
         run: |
           if [ "${{ inputs.backfill }}" != "" ] && [ "${{ inputs.backfill }}" != "0" ]; then
             python etl_swing.py --backfill ${{ inputs.backfill }}
