@@ -3,6 +3,8 @@ import unittest
 from unittest.mock import patch
 
 import etl_pipeline
+import etl_swing
+from datetime import date
 
 
 class FakeCursor:
@@ -56,6 +58,32 @@ class EtlStagingGuardTests(unittest.TestCase):
         }, clear=False):
             with self.assertRaisesRegex(EnvironmentError, "STAGING_DATABASE_URL"):
                 etl_pipeline.get_conn()
+
+    def test_admd_pipeline_fails_before_database_connection_without_readonly_reader_secret(self):
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": "postgresql://staging-writer",
+            "STAGING_OHLCV_READONLY_DATABASE_URL": "",
+        }, clear=True), patch.object(etl_pipeline, "get_conn") as connect:
+            result = etl_pipeline.run_pipeline(
+                trade_date=date(2026, 12, 17),
+                tickers=["AALI"],
+            )
+        self.assertFalse(result)
+        connect.assert_not_called()
+
+    def test_swing_pipeline_fails_before_database_connection_without_readonly_reader_secret(self):
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": "postgresql://staging-writer",
+            "STAGING_OHLCV_READONLY_DATABASE_URL": "",
+        }, clear=True), patch.object(etl_swing, "get_conn") as connect:
+            result = etl_swing.run_swing_pipeline(
+                trade_date=date(2026, 12, 17),
+                tickers=["AALI"],
+            )
+        self.assertFalse(result)
+        connect.assert_not_called()
 
     def test_connects_only_when_database_identity_is_neondb(self):
         connection = FakeConnection("neondb")
