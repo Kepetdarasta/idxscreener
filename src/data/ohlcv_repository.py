@@ -10,6 +10,8 @@ from typing import Dict, Mapping, Optional
 
 import pandas as pd
 
+from src.data.market_data_contract import CanonicalOhlcvBatch, SourceProvenance
+
 OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 PRICE_COLUMNS = ["Open", "High", "Low", "Close"]
 
@@ -155,3 +157,29 @@ def fetch_shared_ohlcv(
         kwargs["interval"] = interval
     raw = fetch_ohlcv(list(tickers or []), **kwargs)
     return normalize_bars(raw)
+
+
+def fetch_canonical_ohlcv(
+    tickers,
+    *,
+    period=None,
+    interval=None,
+    use_cache=True,
+    fetched_at=None,
+) -> CanonicalOhlcvBatch:
+    """Fetch normalized raw bars with explicit Yahoo provenance metadata.
+
+    This remains an in-memory adapter. It performs no database reads or writes.
+    The legacy fetch_shared_ohlcv mapping API remains available for existing
+    strategy consumers until they are migrated deliberately.
+    """
+    bars = fetch_shared_ohlcv(
+        tickers,
+        period=period,
+        interval=interval,
+        use_cache=use_cache,
+    )
+    return CanonicalOhlcvBatch(
+        bars=bars,
+        provenance=SourceProvenance.yahoo_daily(fetched_at=fetched_at),
+    )
