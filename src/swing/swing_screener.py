@@ -44,15 +44,16 @@ COLUMNS = ["ticker", "signal", "close", "strength", "note", "direction", "stop_p
 @lru_cache(maxsize=2)
 def _fetch_history(tickers: tuple, period: str) -> Dict[str, pd.DataFrame]:
     """Ambil histori melalui shared repository; cache transport dikelola fetcher bersama."""
-    from src.data.ohlcv_repository import fetch_shared_ohlcv
+    from src.data.ohlcv_repository import fetch_canonical_ohlcv
 
     try:
-        return fetch_shared_ohlcv(
+        batch = fetch_canonical_ohlcv(
             tickers,
             period=period,
             interval="1d",
             use_cache=True,
         )
+        return batch.bars
     except Exception as e:
         logger.error(f"Shared OHLCV fetch gagal: {e}")
         return {}
