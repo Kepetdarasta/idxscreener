@@ -7,6 +7,7 @@ from src.data_fetcher.yfinance_fetcher import _process_df
 
 from src.data.ohlcv_repository import (
     build_indicator_sessions,
+    fetch_canonical_ohlcv,
     fetch_shared_ohlcv,
     get_eligible_bars,
     normalize_bars,
@@ -108,6 +109,32 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         get_eligible_bars({"ABCD": bars(["2026-12-10"], [10])}, "2026-12-11")
         self.assertTrue(master_active["ABCD"])
 
+
+    @patch("src.data_fetcher.yfinance_fetcher.fetch_ohlcv")
+    def test_canonical_fetch_returns_provenance_and_preserves_raw_bars(self, fetch_mock):
+        from datetime import datetime, timezone
+
+        fetch_mock.return_value = {
+            "aali": bars(
+                ["2026-12-15", "2026-12-16"],
+                [100, 0],
+            )
+        }
+        fetched_at = datetime(2026, 12, 17, 2, 0, tzinfo=timezone.utc)
+        batch = fetch_canonical_ohlcv(
+            ["AALI"],
+            period="9mo",
+            use_cache=False,
+            fetched_at=fetched_at,
+        )
+
+        self.assertIn("AALI", batch.bars)
+        self.assertEqual(len(batch.bars["AALI"]), 2)
+        self.assertEqual(int(batch.bars["AALI"].iloc[-1]["Volume"]), 0)
+        self.assertEqual(batch.provenance.source, "yahoo_finance")
+        self.assertEqual(batch.provenance.price_adjustment, "adjusted")
+        self.assertEqual(batch.provenance.volume_unit, "unknown")
+        self.assertEqual(batch.provenance.fetched_at, fetched_at)
 
     @patch("src.data_fetcher.yfinance_fetcher.fetch_ohlcv")
     def test_shared_fetch_boundary_normalizes_source_data(self, fetch_mock):
