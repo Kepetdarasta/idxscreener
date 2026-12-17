@@ -32,7 +32,7 @@ async function latestChanges() {
       SELECT stock_code, close_price AS last_close,
              LAG(close_price) OVER (PARTITION BY stock_code ORDER BY trade_date) AS prev_close,
              ROW_NUMBER() OVER (PARTITION BY stock_code ORDER BY trade_date DESC) AS rn
-      FROM daily_ohlcv WHERE trade_date >= CURRENT_DATE - 14
+      FROM daily_ohlcv WHERE trade_date >= CURRENT_DATE - 14 AND volume > 0
     ) t WHERE rn = 1`);
   const m = new Map<string, { close: number; chg: number | null }>();
   for (const x of r) {
@@ -104,20 +104,29 @@ export async function getStockDetail(codeRaw: string): Promise<StockDetailData |
 
   const bars = (rows(ohlcv) as unknown as Bar[]).slice().reverse();
   if (bars.length === 0) return null;
-  const lastBar = bars[bars.length - 1], prevBar = bars[bars.length - 2];
+  // Policy A: candle volume nol tetap tersedia di chart/history, tetapi tidak
+  // dihitung sebagai sesi aktif untuk harga terakhir maupun indikator.
+  const eligibleBars = bars.filter((bar) => bar.v > 0);
+  if (eligibleBars.length === 0) return null;
+  const lastBar = eligibleBars[eligibleBars.length - 1];
+  const prevBar = eligibleBars[eligibleBars.length - 2];
 
   const sig = rows(latest)[0];
-  const fresh = sig && (sig.d as string) === lastBar.d; // sinyal hanya dipakai bila sama dengan data harga terakhir
+  const fresh = sig && (sig.d as string) === lastBar.d; // sinyal harus cocok dengan sesi aktif terakhir
   const setup: TradeSetup | null =
     fresh && sig.phase === "markup" && sig.entry != null && sig.stop != null && sig.target != null && sig.rr != null
       ? { entry: sig.entry as number, stop: sig.stop as number, target: sig.target as number, rr: sig.rr as number, date: sig.d as string }
       : null;
 
-  const closes = bars.map((b) => b.c);
+  const closes = eligibleBars.map((b) => b.c);
   const ma5 = movingAverage(closes, 5), ma20 = movingAverage(closes, 20);
   const r2 = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
-  const off = Math.max(0, bars.length - 120);
-  const prices: PricePoint[] = bars.slice(-120).map((b, k) => ({ d: b.d, close: b.c, ma5: r2(ma5[off + k]), ma20: r2(ma20[off + k]) }));
+  const indicators = new Map(eligibleBars.map((b, i) => [b.d, { ma5: r2(ma5[i]), ma20: r2(ma20[i]) }]));
+  const prices: PricePoint[] = bars.slice(-120).map((b) => ({
+    d: b.d, close: b.v > 0 ? b.c : null,
+    ma5: indicators.get(b.d)?.ma5 ?? null,
+    ma20: indicators.get(b.d)?.ma20 ?? null,
+  }));
   const ph = rows(phases);
 
   return {
@@ -125,10 +134,10 @@ export async function getStockDetail(codeRaw: string): Promise<StockDetailData |
     last: { d: lastBar.d, close: lastBar.c, chg: prevBar ? (lastBar.c / prevBar.c - 1) * 100 : null },
     signal: fresh ? { phase: sig.phase as string, score: Number(sig.signal_score) } : null,
     setup,
-    levels: levels(bars, 20),
+    levels: levels(eligibleBars, 20),
     prices,
     bands: toBands(prices, ph.map((p) => ({ phase: p.phase as string, start: p.start as string, end: (p.end as string | null) ?? null }))),
-    checklist: checklist(bars, index, setup ? setup.rr : null),
+    checklist: checklist(eligibleBars, index, setup ? setup.rr : null),
     history: ph.map((p): PhaseRow => ({
       phase: p.phase as string, start: p.start as string, end: (p.end as string | null) ?? null,
       days: p.duration_days == null ? null : Number(p.duration_days),

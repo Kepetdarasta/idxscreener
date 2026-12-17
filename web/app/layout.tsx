@@ -8,8 +8,8 @@ import { pct } from "@/lib/format";
 const font = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Siklus Saham IDX",
-  description: "Screening fase siklus saham IDX dari harga dan volume (data akhir hari).",
+  title: "IDX Screener Hybrid",
+  description: "Screener saham BEI untuk analisis siklus harga, swing, fundamental, valuasi, dan pemantauan portofolio.",
 };
 
 // Halaman membaca data Neon saat request; jangan jalankan query database saat build statis.
@@ -22,8 +22,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className={font.className}>
         <header className="top">
           <div className="brand">
-            <b>Siklus Saham IDX</b>
-            <span className="muted">Data akhir hari · bukan real-time</span>
+            <b>IDX Screener Hybrid</b>
+            <span className="muted">Analisis investasi + swing · data akhir hari, bukan real-time</span>
           </div>
           {idx && (
             <div className="idx" title={`IHSG per ${idx.date}`}>
