@@ -1,0 +1,69 @@
+# Canonical OHLCV source consolidation — STAGING only
+
+Date: 2026-12-17  
+Branch: `feature/hybrid-preview-foundation`
+
+## Decision
+
+For strategy evaluation, the persisted Neon STAGING table `public.daily_ohlcv` is the canonical OHLCV input. The web Preview dashboard already reads this table. ADMD and Swing ETL orchestration now read the same persisted rows after the ingestion step instead of independently downloading a second copy from Yahoo Finance.
+
+Yahoo Finance remains an ingestion provider in `fetch_and_save_ohlcv()`; it is not the strategy reader after rows have been persisted. This keeps the distinction explicit:
+
+1. **Ingress:** Yahoo daily bars are fetched and written to `daily_ohlcv` by the existing ETL writer (execution remains blocked pending separate authorization and the ordinary-share master gate).
+2. **Canonical read:** ADMD and Swing strategy consumers read the persisted Neon STAGING rows through `fetch_neon_staging_ohlcv()`.
+3. **Dashboard:** Next.js Preview reads `daily_ohlcv` from the same Neon branch via `DATABASE_URL`.
+4. **Indicators:** `get_eligible_bars()` applies Policy A after the raw read. Zero-volume rows remain stored and auditable, but are excluded from indicator sessions and exact-date screening eligibility.
+
+## Dedicated connection variables
+
+The reader and writer must not share credentials.
+
+| Variable | Purpose | Expected credential |
+|---|---|---|
+| `STAGING_DATABASE_URL` | ETL writer connection in `etl_pipeline.get_conn()`; only used for an explicitly selected STAGING target | Separate STAGING writer credential; no Production host |
+| `STAGING_OHLCV_READONLY_DATABASE_URL` | Strategy reads of `daily_ohlcv` | `hybrid_preview_ro` |
+| `DATABASE_URL` | Web Preview runtime | `hybrid_preview_ro` connection for the Preview Neon branch |
+
+The read-only adapter requires all of the following before opening a connection:
+
+- `IDX_ETL_TARGET=STAGING`
+- `STAGING_OHLCV_READONLY_DATABASE_URL` exists
+- URL scheme is PostgreSQL and hostname is a Neon endpoint
+- Database name is `neondb`
+- URL username is exactly `hybrid_preview_ro`
+- A PostgreSQL session is started with `readonly=True`
+- The server confirms `current_database() = neondb`, `current_user = hybrid_preview_ro`, and `transaction_read_only = on`
+
+The reader never falls back to `DATABASE_URL` or `STAGING_DATABASE_URL`. A missing or invalid read-only URL is a hard error; it must not silently switch to Yahoo.
+
+## Consumer changes
+
+- `src/signals/screener.py`: `run_all()` and `run_single()` can accept a caller-supplied canonical OHLCV mapping. The ADMD ETL orchestration supplies rows read from Neon STAGING after ingestion.
+- `src/swing/swing_screener.py`: `load_history()` accepts an explicit source. The Swing ETL orchestration selects `neon_staging`.
+- `etl_swing.py`: the position tracker now reads its history from the same Neon STAGING adapter.
+- `web/lib/data.ts` and `web/app/data-health/page.tsx`: remain database readers; no direct Yahoo strategy fetch is introduced in the web runtime.
+- `src/data/market_data_contract.py`: records provider, fetch time, price-adjustment state and volume-unit state. Neon-persisted rows currently remain `unknown` for price adjustment and volume unit; the schema comment alone is not sufficient evidence to label historical volume as lots or shares.
+
+## Swing tracker history guard
+
+`save_swing_trades()` performs a full-table replacement. A short source history must therefore never be allowed to replace the existing two-year tracker.
+
+The tracker now requires at least `SWING_TRACK_MIN_SESSIONS = 400` positive-volume sessions for every eligible ticker before it calls `save_swing_trades()`. When coverage is shorter, it logs a warning and leaves the existing `swing_trades` table untouched.
+
+The current inspected STAGING snapshot contains 4,447 OHLCV rows for 45 stocks, spanning 2026-06-22 through 2026-12-16. That is not sufficient evidence for the configured two-year tracker. The coverage guard is expected to stop a full tracker rebuild on this snapshot.
+
+## Safety and execution status
+
+- No ETL job was run as part of this change.
+- No SQL write, migration, database role change, or table update was run.
+- `sync_stocks()` remains deliberately blocked until the issuer-level ordinary-share admission gate and reviewed STAGING writer are integrated.
+- No Production database or Production Vercel variable was accessed or changed.
+- PR #3 remains Draft and unmerged.
+
+## Remaining validation
+
+1. Run the Python compile and unit-test workflow for this branch.
+2. Verify Preview Vercel deployment status for the latest commit.
+3. Confirm the STAGING-only read-only environment variable is configured before any future strategy ETL test.
+4. Reconcile Yahoo ingress adjustment/volume semantics with Neon historical rows before trusting long-range ADMD/Swing backtests.
+5. Only after adequate history exists and the user separately approves writes, test the ETL writer against STAGING.
