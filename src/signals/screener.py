@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.signals import accumulation, distribution, markup, markdown, risk_manager
-from src.data.ohlcv_repository import fetch_shared_ohlcv, get_eligible_bars
+from src.data.ohlcv_repository import fetch_canonical_ohlcv, get_eligible_bars
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,8 @@ def run_all(
 
     # 1. OHLCV
     logger.info("Step 1/2: Download OHLCV...")
-    ohlcv = fetch_shared_ohlcv(tickers, use_cache=use_cache)
+    batch = fetch_canonical_ohlcv(tickers, use_cache=use_cache)
+    ohlcv = batch.bars
     if not ohlcv:
         logger.error("Tidak ada data OHLCV.")
         return pd.DataFrame()
@@ -118,7 +119,8 @@ def run_single(
         raise ValueError(f"Signal tidak dikenal: '{signal_name}'. Pilih: {list(SIGNAL_FUNCS)}")
 
     tickers = tickers or cfg.DEFAULT_UNIVERSE
-    raw = fetch_shared_ohlcv(tickers, use_cache=use_cache)
+    batch = fetch_canonical_ohlcv(tickers, use_cache=use_cache)
+    raw = batch.bars
     if not raw:
         return pd.DataFrame()
 
