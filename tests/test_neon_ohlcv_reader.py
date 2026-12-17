@@ -74,7 +74,7 @@ class NeonStagingOhlcvReaderTests(unittest.TestCase):
         self.assertEqual(len(conn.queries), 2)  # database identity + OHLCV SELECT
         self.assertIn("FROM daily_ohlcv", conn.queries[1][0])
         self.assertIn("stock_code = ANY(%s)", conn.queries[1][0])
-        self.assertEqual(conn.queries[1][1], (["AALI"], "2026-12-01", "2026-12-01", "2026-12-17", "2026-12-17"))
+        self.assertEqual(conn.queries[1][1], (["AALI"], "2026-12-01", "2026-12-17"))
         self.assertEqual(len(batch.bars["AALI"]), 2)
         self.assertEqual(int(batch.bars["AALI"].iloc[-1]["Volume"]), 0)
         self.assertEqual(batch.provenance.source, "neon_staging_daily_ohlcv")
