@@ -79,7 +79,7 @@ class NeonStagingOhlcvReaderTests(unittest.TestCase):
         self.assertEqual(int(batch.bars["AALI"].iloc[-1]["Volume"]), 0)
         self.assertEqual(batch.provenance.source, "neon_staging_daily_ohlcv")
         self.assertEqual(batch.provenance.price_adjustment, "unknown")
-        self.assertEqual(batch.provenance.volume_unit, "lots")
+        self.assertEqual(batch.provenance.volume_unit, "unknown")
         self.assertEqual(batch.provenance.fetched_at, fetched_at)
 
     def test_policy_a_is_applied_separately_from_raw_reader(self):
