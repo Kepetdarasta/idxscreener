@@ -293,10 +293,18 @@ def demo_data(n_tickers=30, n=1300, seed=5) -> dict:
 
 
 def load_data(args) -> dict:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv, _process_df
     if args.demo:
+        from src.data_fetcher.yfinance_fetcher import _process_df
         return {tk: _process_df(df) for tk, df in demo_data().items()}
-    return fetch_ohlcv(cfg.DEFAULT_UNIVERSE, period=args.period, use_cache=False)
+
+    # Backtests share the canonical source boundary and normalization as live screeners.
+    from src.data.ohlcv_repository import fetch_canonical_ohlcv
+    batch = fetch_canonical_ohlcv(
+        cfg.DEFAULT_UNIVERSE,
+        period=args.period,
+        use_cache=False,
+    )
+    return batch.bars
 
 
 # ───────────────────────────── utama ──────────────────────────────────────────

@@ -1,0 +1,102 @@
+name: Application CI
+
+on:
+  push:
+    branches:
+      - chore/staging-schema-audit-workflow
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "*.py"
+      - "requirements.txt"
+      - "web/**"
+      - ".github/workflows/application-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "*.py"
+      - "requirements.txt"
+      - "web/**"
+      - ".github/workflows/application-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  python:
+    name: Python compile and complete unit test suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile Python source
+        run: python -m compileall -q src scripts tests
+      - name: Run complete unittest suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run 944-candidate read-only import-plan dry run
+        run: |
+          python -m src.universe.review_register \
+            --register data/universe/idx_security_evidence_review_register_20261214.csv \
+            --metadata data/universe/idx_company_metadata_20261213_verified.csv \
+            --output /tmp/universe-import-dry-run.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/universe-import-dry-run.json").read_text(encoding="utf-8"))
+          plan = report["plan"]
+          assert report["candidate_count"] == 944, report["candidate_count"]
+          metadata = report["metadata"]
+          assert metadata["matched_candidate_count"] == 944, metadata
+          assert metadata["missing_stock_name_count"] == 0, metadata
+          assert metadata["missing_listing_board_count"] == 3, metadata
+          assert plan["approved_row_count"] == 0, plan["approved_row_count"]
+          assert plan["database_write_performed"] is False
+          assert report["database_write_performed"] is False
+          print({
+              "candidate_count": report["candidate_count"],
+              "metadata": metadata,
+              "approved_row_count": plan["approved_row_count"],
+              "excluded_count": plan["excluded_count"],
+              "database_write_performed": plan["database_write_performed"],
+          })
+          PY
+
+  web:
+    name: Next.js lint, type check and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked web dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Next.js production build
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/idxscreener_ci
+        run: npm run build

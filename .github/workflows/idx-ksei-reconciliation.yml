@@ -1,0 +1,53 @@
+name: IDX-KSEI Candidate Reconciliation
+
+on:
+  push:
+    branches:
+      - chore/staging-schema-audit-workflow
+    paths:
+      - "src/universe/ksei_reconciliation.py"
+      - "scripts/reconcile_idx_candidates_with_ksei.py"
+      - "tests/test_ksei_*.py"
+      - "tests/test_ordinary_share_eligibility.py"
+      - "src/universe/eligibility.py"
+      - "src/universe/evidence.py"
+      - "tests/test_security_evidence.py"
+      - "data/universe/idx_universe_codes_20261213.csv"
+      - ".github/workflows/idx-ksei-reconciliation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: idx-ksei-candidate-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/staging-schema-audit-workflow
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile and run universe tests
+        run: |
+          python -m compileall -q src scripts tests
+          python -m unittest tests.test_ksei_reconciliation tests.test_ksei_html_capture tests.test_ordinary_share_eligibility tests.test_security_evidence -v
+      - name: Capture official KSEI Shares directory and reconcile 944 IDX candidates
+        run: python scripts/reconcile_idx_candidates_with_ksei.py
+      - name: Upload KSEI reconciliation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: idx-ksei-candidate-reconciliation-${{ github.run_number }}
+          path: |
+            ksei_idx_candidate_reconciliation.json
+            ksei_idx_candidate_reconciliation.csv
+          if-no-files-found: error
+          retention-days: 7

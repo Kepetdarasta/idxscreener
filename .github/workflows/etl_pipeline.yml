@@ -1,10 +1,14 @@
 name: ETL Pipeline EOD
 
 on:
-  schedule:
-    - cron: "15 10 * * 1-5"
+  # Scheduled ETL is disabled until universe verification and staging validation are complete.
   workflow_dispatch:
     inputs:
+      confirm_staging:
+        description: "Ketik STAGING_ONLY untuk mengizinkan ETL menulis ke Neon STAGING"
+        required: true
+        type: string
+        default: ""
       trade_date:
         description: "Tanggal proses (YYYY-MM-DD), kosongkan untuk hari ini"
         required: false
@@ -16,11 +20,20 @@ on:
 
 jobs:
   etl:
-    name: Jalankan ETL Pipeline
+    name: Jalankan ETL Pipeline — Neon STAGING only
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
+      - name: Require explicit STAGING confirmation
+        env:
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          if [ "$CONFIRM_STAGING" != "STAGING_ONLY" ]; then
+            echo "ETL diblokir. Konfirmasi STAGING_ONLY wajib."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -36,25 +49,27 @@ jobs:
 
       - name: Run ETL pipeline (Wyckoff)
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          IDX_ETL_TARGET: STAGING
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
         run: |
-          if [ "${{ github.event.inputs.backfill }}" != "" ] && [ "${{ github.event.inputs.backfill }}" != "0" ]; then
-            python etl_pipeline.py --backfill ${{ github.event.inputs.backfill }}
-          elif [ "${{ github.event.inputs.trade_date }}" != "" ]; then
-            python etl_pipeline.py --date ${{ github.event.inputs.trade_date }}
+          if [ "${{ inputs.backfill }}" != "" ] && [ "${{ inputs.backfill }}" != "0" ]; then
+            python etl_pipeline.py --backfill ${{ inputs.backfill }}
+          elif [ "${{ inputs.trade_date }}" != "" ]; then
+            python etl_pipeline.py --date ${{ inputs.trade_date }}
           else
             python etl_pipeline.py
           fi
 
       - name: Run ETL swing (MA & MACD cross)
-        if: always()
+        if: success()
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          IDX_ETL_TARGET: STAGING
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
         run: |
-          if [ "${{ github.event.inputs.backfill }}" != "" ] && [ "${{ github.event.inputs.backfill }}" != "0" ]; then
-            python etl_swing.py --backfill ${{ github.event.inputs.backfill }}
-          elif [ "${{ github.event.inputs.trade_date }}" != "" ]; then
-            python etl_swing.py --date ${{ github.event.inputs.trade_date }}
+          if [ "${{ inputs.backfill }}" != "" ] && [ "${{ inputs.backfill }}" != "0" ]; then
+            python etl_swing.py --backfill ${{ inputs.backfill }}
+          elif [ "${{ inputs.trade_date }}" != "" ]; then
+            python etl_swing.py --date ${{ inputs.trade_date }}
           else
             python etl_swing.py
           fi

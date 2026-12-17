@@ -45,7 +45,12 @@ export default function ScreenerClient({ rows, date }: { rows: StockRow[]; date:
   const active = list.find((r) => r.code === sel)?.code ?? list[0]?.code ?? null;
 
   useEffect(() => {
-    if (!active) { setDetail(null); return; }
+    if (!active) {
+      // Clear the previous selection's detail when the filtered list is empty.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDetail(null);
+      return;
+    }
     if (!wide()) return;
     const ctrl = new AbortController();
     setLoading(true);

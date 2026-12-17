@@ -18,7 +18,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.swing import ma_cross, macd_cross, swing_setup
-from src.utils.asof import truncate_ohlcv
+from src.data.ohlcv_repository import get_eligible_bars
 
 logger = logging.getLogger(__name__)
 
@@ -43,40 +43,20 @@ COLUMNS = ["ticker", "signal", "close", "strength", "note", "direction", "stop_p
 
 @lru_cache(maxsize=2)
 def _fetch_history(tickers: tuple, period: str) -> Dict[str, pd.DataFrame]:
-    """Download OHLCV harian (cache di memori supaya backfill tidak download berulang)."""
-    import yfinance as yf
+    """Ambil histori melalui shared repository; cache transport dikelola fetcher bersama."""
+    from src.data.ohlcv_repository import fetch_canonical_ohlcv
 
-    out: Dict[str, pd.DataFrame] = {}
-    size = getattr(cfg, "YFINANCE_BATCH_SIZE", 20)
-
-    for i in range(0, len(tickers), size):
-        batch = tickers[i:i + size]
-        yf_tickers = [f"{t}{cfg.YFINANCE_SUFFIX}" for t in batch]
-        try:
-            raw = yf.download(
-                yf_tickers, period=period, interval="1d",
-                auto_adjust=True, group_by="ticker", progress=False, threads=True,
-            )
-        except Exception as e:
-            logger.error(f"yfinance error (batch {i // size + 1}): {e}")
-            continue
-        if raw is None or raw.empty:
-            continue
-
-        for t, yt in zip(batch, yf_tickers):
-            try:
-                if isinstance(raw.columns, pd.MultiIndex):
-                    if yt not in raw.columns.get_level_values(0):
-                        continue
-                    d = raw[yt]
-                else:
-                    d = raw
-                d = d[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"]).sort_index()
-                if not d.empty:
-                    out[t] = d
-            except Exception as e:
-                logger.warning(f"  {t}: skip — {e}")
-    return out
+    try:
+        batch = fetch_canonical_ohlcv(
+            tickers,
+            period=period,
+            interval="1d",
+            use_cache=True,
+        )
+        return batch.bars
+    except Exception as e:
+        logger.error(f"Shared OHLCV fetch gagal: {e}")
+        return {}
 
 
 def load_history(tickers: List[str], as_of_date=None) -> Dict[str, pd.DataFrame]:
@@ -87,15 +67,21 @@ def load_history(tickers: List[str], as_of_date=None) -> Dict[str, pd.DataFrame]
     """
     key = tuple(sorted({t.upper() for t in tickers}))
     raw = _fetch_history(key, getattr(cfg, "SWING_HISTORY_PERIOD", "9mo"))
-    ohlcv = truncate_ohlcv(raw, as_of_date)
+    if not raw:
+        return {}
 
-    if as_of_date is not None:
-        cutoff = pd.Timestamp(as_of_date).normalize()
-        ohlcv = {
-            t: d for t, d in ohlcv.items()
-            if pd.Timestamp(d.index[-1]).tz_localize(None).normalize() == cutoff
-        }
-    return ohlcv
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [
+            pd.Timestamp(frame.index[-1]).date()
+            for frame in raw.values()
+            if frame is not None and not frame.empty
+        ]
+        if not latest_dates:
+            return {}
+        screening_date = max(latest_dates)
+
+    return get_eligible_bars(raw, screening_date)
 
 
 def run_swing(

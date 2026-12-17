@@ -79,12 +79,14 @@ def save_swing_trades(conn, rows: list, as_of: date) -> int:
 def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
     """Lacak posisi MA5/MA20 + MACD dari histori panjang (SWING_TRACK_PERIOD) s.d. trade_date."""
     import config as cfg
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+    from src.data.ohlcv_repository import fetch_shared_ohlcv
     from src.swing.trend_tracker import track_all
-    from src.utils.asof import truncate_ohlcv
+    from src.data.ohlcv_repository import get_eligible_bars
 
-    ohlcv = fetch_ohlcv(tickers, period=getattr(cfg, "SWING_TRACK_PERIOD", "2y"), use_cache=False)
-    ohlcv = truncate_ohlcv(ohlcv, trade_date) if ohlcv else {}
+    raw_ohlcv = fetch_shared_ohlcv(tickers, period=getattr(cfg, "SWING_TRACK_PERIOD", "2y"), use_cache=False)
+    # Policy A applies to tracker inputs too: exact-date positive-volume bars
+    # are required, and zero-volume sessions are excluded from indicator history.
+    ohlcv = get_eligible_bars(raw_ohlcv, trade_date) if raw_ohlcv else {}
     if not ohlcv:
         logger.warning("Tracker posisi: tidak ada data harga — tabel swing_trades dibiarkan apa adanya")
         return 0
