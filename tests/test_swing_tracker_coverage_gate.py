@@ -44,20 +44,21 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         trade_date = date(2026, 12, 16)
         batch = make_batch(420, trade_date)
         expected_rows = [{"ticker": "AALI", "status": "open"}]
+        conn = object()
         with (
             patch("src.data.ohlcv_repository.fetch_ohlcv_batch", return_value=batch) as fetch,
             patch("config.SWING_TRACK_MIN_SESSIONS", 400),
             patch("src.swing.trend_tracker.track_all", return_value=expected_rows) as track,
             patch.object(etl_swing, "save_swing_trades", return_value=1) as save,
         ):
-            result = etl_swing.update_trend_tracker(object(), ["AALI"], trade_date)
+            result = etl_swing.update_trend_tracker(conn, ["AALI"], trade_date)
 
         self.assertEqual(result, 1)
         fetch.assert_called_once()
         self.assertEqual(fetch.call_args.kwargs["source"], "neon_staging")
         self.assertEqual(fetch.call_args.kwargs["end_date"], trade_date)
         track.assert_called_once()
-        save.assert_called_once_with(object(), expected_rows, trade_date)
+        save.assert_called_once_with(conn, expected_rows, trade_date)
 
 
 if __name__ == "__main__":
