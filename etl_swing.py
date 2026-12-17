@@ -96,11 +96,33 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
             trade_date,
         )
         return 0
+
+    # save_swing_trades performs a full-table replacement. Do not replace a
+    # two-year tracker with a shorter Neon history: that would erase or distort
+    # older positions. Wait for sufficient persisted history across all eligible
+    # tickers before allowing a full recomputation.
+    import config as cfg
+    minimum = int(getattr(cfg, "SWING_TRACK_MIN_SESSIONS", 400))
+    short_history = {
+        code: len(frame)
+        for code, frame in ohlcv.items()
+        if len(frame) < minimum
+    }
+    if short_history:
+        sample = ", ".join(f"{code}={count}" for code, count in sorted(short_history.items())[:8])
+        logger.warning(
+            "Tracker posisi tidak diperbarui: %d/%d ticker memiliki < %d sesi positif "
+            "di Neon STAGING (contoh: %s). Tabel swing_trades tidak disentuh.",
+            len(short_history), len(ohlcv), minimum, sample,
+        )
+        return 0
+
     logger.info(
-        "Tracker source=%s; tickers=%d; eligible=%d",
+        "Tracker source=%s; tickers=%d; eligible=%d; minimum_sessions=%d",
         batch.provenance.source,
         len(batch.bars),
         len(ohlcv),
+        minimum,
     )
     return save_swing_trades(conn, track_all(ohlcv), trade_date)
 
