@@ -290,7 +290,29 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
         logger.error("Tidak bisa import screener — pastikan path benar")
         return pd.DataFrame()
 
-    df = run_all(tickers=tickers, use_cache=False, save_output=False, as_of_date=trade_date)
+    # Re-read the just-persisted OHLCV from Neon STAGING. The database is the
+    # canonical source consumed by the dashboard and every strategy; Yahoo is
+    # only the ingestion provider in fetch_and_save_ohlcv().
+    from src.data.neon_ohlcv_reader import fetch_neon_staging_ohlcv
+
+    batch = fetch_neon_staging_ohlcv(tickers, end_date=trade_date)
+    logger.info(
+        "       Strategy source: %s; price adjustment=%s; volume unit=%s",
+        batch.provenance.source,
+        batch.provenance.price_adjustment,
+        batch.provenance.volume_unit,
+    )
+    if not batch.bars:
+        logger.warning("       Tidak ada OHLCV pada Neon STAGING untuk screening.")
+        return pd.DataFrame()
+
+    df = run_all(
+        tickers=tickers,
+        use_cache=False,
+        save_output=False,
+        as_of_date=trade_date,
+        ohlcv=batch.bars,
+    )
     df = one_signal_per_ticker(df)    
     df = _wyckoff_only(df)
     if df.empty:
