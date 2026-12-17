@@ -65,3 +65,45 @@ If any write privilege is true, stop and do not use that connection for Preview 
 ## Scope and safety
 
 This is a verification checklist only. No credentials are read, changed, or committed. No database connection, ETL, migration, or database write is performed by this document. PR #3 remains Draft and unmerged.
+
+
+## Result of operator verification — 2026-12-17
+
+The operator returned the following results for the STAGING SQL Editor session:
+
+- Database: `neondb`
+- Connected role: `neondb_owner`
+- `transaction_read_only`: `on` in the earlier session check
+- `rolsuper`: false
+- `rolcreatedb`: true
+- `rolcreaterole`: true
+- `rolreplication`: true
+- `SELECT`, `INSERT`, `UPDATE`, and `DELETE` privileges: true on both `public.stocks` and `public.daily_ohlcv`
+
+Conclusion: this connection is not an appropriately restricted dashboard identity. The transaction-level read-only setting does not remove the role's write privileges or elevated role attributes. Do not configure this owner connection as the Preview dashboard credential.
+
+## Dashboard read dependency inventory
+
+The current Next.js Preview code reads these database objects:
+
+- `public.stocks`
+- `public.daily_ohlcv`
+- `public.market_index`
+- `public.v_screening_latest`
+- `public.phase_history`
+- `public.screening_results`
+- `public.swing_trades`
+
+A dedicated dashboard role should receive only the SELECT access required for these objects. Do not grant it membership in `neondb_owner`, and do not grant broad write privileges. Before granting access, inspect existing direct and PUBLIC grants so inherited PUBLIC permissions do not accidentally expose writes. Review view ownership/security behavior before granting access to `v_screening_latest`.
+
+## Safe remediation sequence (not executed)
+
+1. In the Neon STAGING project, create a separate login role for the dashboard (for example, `dashboard_ro`) with a newly generated password. Do not store the password in Git or chat.
+2. Ensure the new role has no membership in `neondb_owner` or any writer/owner role.
+3. Grant SELECT only on the seven dashboard-read objects listed above, after reviewing view behavior and any required dependencies.
+4. Verify the new role attributes are all false: `rolsuper`, `rolcreatedb`, `rolcreaterole`, and `rolreplication`.
+5. Verify SELECT is true and INSERT/UPDATE/DELETE are false on the dashboard source tables. Also inspect PUBLIC grants and inherited memberships.
+6. Configure the new connection string only for Vercel Preview's `DATABASE_URL`, after confirming the Neon host is the STAGING project. Do not change Production environment variables.
+7. Redeploy Preview and verify dashboard pages load using the dedicated role.
+
+No role, grant, credential, Vercel variable, or database object has been created or changed as part of this audit. These are proposed manual remediation steps only. PR #3 remains Draft and unmerged.
