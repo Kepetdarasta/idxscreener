@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 from psycopg2.extras import execute_values
 
-from etl_pipeline import get_conn, log_etl_run, sync_stocks
+from etl_pipeline import get_conn, log_etl_run
 
 logger = logging.getLogger(__name__)
 PROCESS_NAME = "swing_signals"
@@ -148,8 +148,8 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
     conn = None
     try:
         conn = get_conn()
-        sync_stocks(conn, tickers)   # jaga FK stock_code kalau swing dijalankan lebih dulu
-
+        # Swing consumes the already-reviewed stock master through daily_ohlcv.
+        # Do not invoke the legacy ticker-only master writer from this pipeline.
         ohlcv = load_history(tickers, as_of_date=trade_date, source="neon_staging")
         if not ohlcv:
             logger.warning(f"Tidak ada bar {trade_date} (libur bursa atau yfinance gagal) — skip")
