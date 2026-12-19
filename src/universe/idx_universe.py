@@ -12,10 +12,10 @@ from typing import Any
 
 
 _CODE_KEYS = ("KodeEmiten", "kodeEmiten", "Kode", "kode", "code", "ticker")
-_NAME_KEYS = ("NamaEmiten", "namaEmiten", "NamaPerusahaan", "namaPerusahaan", "Nama", "nama", "name")
-_DATE_KEYS = ("TanggalPencatatan", "tanggalPencatatan", "TanggalListing", "listingDate")
+_NAME_KEYS = ("NamaEmiten", "namaEmiten", "NamaPerusahaan", "namaPerusahaan", "Nama Perusahaan", "Nama", "nama", "name")
+_DATE_KEYS = ("TanggalPencatatan", "tanggalPencatatan", "Tanggal Pencatatan", "TanggalListing", "listingDate")
 _SHARES_KEYS = ("JumlahSaham", "jumlahSaham", "Saham", "shares")
-_BOARD_KEYS = ("PapanPencatatan", "papanPencatatan", "Papan", "board")
+_BOARD_KEYS = ("PapanPencatatan", "papanPencatatan", "Papan Pencatatan", "Papan", "board")
 _SECURITY_FLAG_KEYS = {
     "share": "EfekEmiten_Saham",
     "etf": "EfekEmiten_ETF",
