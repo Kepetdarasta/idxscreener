@@ -1,6 +1,15 @@
 name: Neon STAGING Read-only OHLCV Verification
 
 on:
+  push:
+    branches:
+      - feature/hybrid-preview-foundation
+    paths:
+      - ".github/workflows/staging-readonly-ohlcv-check.yml"
+      - "src/data/neon_ohlcv_reader.py"
+      - "src/data/ohlcv_repository.py"
+      - "etl_pipeline.py"
+      - "etl_swing.py"
   workflow_dispatch:
     inputs:
       confirm_staging:
@@ -23,16 +32,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Require explicit STAGING confirmation
+      - name: Confirm the read-only target
         shell: bash
         env:
+          EVENT_NAME: ${{ github.event_name }}
           CONFIRM_STAGING: ${{ inputs.confirm_staging }}
         run: |
           set -euo pipefail
-          if [[ "$CONFIRM_STAGING" != "I_CONFIRM_STAGING_READ_ONLY" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_STAGING" != "I_CONFIRM_STAGING_READ_ONLY" ]]; then
             echo "::error::Explicit STAGING-only confirmation is required."
             exit 1
           fi
+          echo "Target is restricted to the dedicated Neon STAGING read-only role."
 
       - name: Validate and configure dedicated read-only URL
         shell: bash
