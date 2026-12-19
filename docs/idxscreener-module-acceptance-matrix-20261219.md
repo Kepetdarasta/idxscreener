@@ -20,7 +20,7 @@
 
 ### Engineering
 - Earlier engineering baseline: commit `ad1986f4fb48899a6ce9b5087e1a06c09b4d7cba`; current working branch includes the 2026-12-19 workbook compatibility and 945-candidate snapshot changes.
-- Application CI has passed Python compile and complete unit tests including the dated 945-candidate register tests. The CI workflow now includes separate read-only dry runs for the historical 944-code and new 945-code snapshots; the latest workflow after adding the 945-code step is being verified.
+- Application CI run `50464638341` passed both Python and web jobs, including the complete unit-test suite, the historical 944-candidate dry run, and the new 945-candidate dry run. A subsequent listing-evidence update adds per-code `ACTIVE_LISTED` provenance to the 945 register and is covered by the next CI run.
 - Neon read-only workflow: success on 2026-12-19.
 - Verified connection identity: database `neondb`, role `hybrid_preview_ro`, `transaction_read_only=on`.
 - The role's verified access is limited to the seven Preview dashboard objects; DML and other write privileges were rejected by the workflow checks.
@@ -39,7 +39,7 @@
 ### Universe evidence
 - The original 13 December source snapshot contains 944 candidates. The separate 19 December candidate snapshot contains 945 codes (the 944 prior codes plus ANDA); the new 945-row evidence register remains fully review-required.
 - A KSEI Shares directory match is not evidence of ordinary/common class.
-- Captured evidence at the last admission-gate review supports zero fully verified ordinary-share admissions and zero independently verified current listing statuses. This means evidence is insufficient, not that the exchange has no ordinary shares.
+- The 19 December Daftar Saham roster now provides dated `ACTIVE_LISTED` evidence for all 945 codes in the new candidate snapshot. It does not provide instrument class or current trading/suspension status. Ordinary-share class remains unverified for all 945, so the approved ordinary-share allowlist remains empty. This means evidence is incomplete, not that the exchange has no ordinary shares.
 - CNTB is a known preferred-stock exception in a separate IDX source and is not part of the 945-code candidate snapshot.
 - Aggregate IDX Common/Other counts cannot be used to classify individual securities.
 
@@ -76,7 +76,7 @@
 ### Phase 1 — Universe and source validation (immediate priority)
 1. Confirm the provenance, official field definitions, terms and permitted use for the supplied 16 and 18 December workbooks; obtain Security Type and independently verifiable listing-status evidence.
 2. Continue offline parser tests across further dated samples and any authorized JSON contract; the supplied 16 and 18 December Excel samples already pass whole-workbook structural validation.
-3. Resolve per-code ordinary-share class and active listing status separately. Preserve unresolved rows as review-required.
+3. Resolve per-code ordinary-share class; the 19 December official Daftar Saham snapshot now covers the listed-status side for 945 codes, while trading/suspension status remains a separate dimension. Preserve unresolved instrument classes as review-required.
 4. Do not change `DEFAULT_UNIVERSE` from LQ45 and do not import the 945 candidates merely because they appear in the directory.
 
 **Exit gate:** dated source fixture, parser validation report, per-code evidence completeness report, and reproducible approved ordinary-share allowlist. Import plan remains read-only until separately approved.
