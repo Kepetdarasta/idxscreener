@@ -280,10 +280,13 @@ with tab_screening:
             "stock_code", "stock_name", "sector", "close_price",
             "phase", "signal_type", "signal_score", "volume_ratio",
             "ff_net_today", "ma_cross_signal", "macd_cross_signal",
+            "market_activity_status",
         ]
         display_cols = [c for c in display_cols if c in filtered.columns]
         show_df = filtered[display_cols].sort_values("signal_score", ascending=False).copy()
         show_df["phase"] = show_df["phase"].map(lambda p: PHASE_LABEL.get(p, p))
+        if "market_activity_status" in show_df.columns:
+            show_df["market_activity_status"] = show_df["market_activity_status"].fillna("BELUM DINILAI")
         if "ma_cross_signal" in show_df.columns:
             show_df["ma_cross_signal"] = show_df["ma_cross_signal"].map(
                 lambda s: TREND_LABEL.get(s, s) if pd.notna(s) else "—"
@@ -306,6 +309,7 @@ with tab_screening:
                 "ff_net_today": st.column_config.NumberColumn("FF Net (lot)", format="%d"),
                 "ma_cross_signal": st.column_config.TextColumn("MA Cross"),
                 "macd_cross_signal": st.column_config.TextColumn("MACD Cross"),
+                "market_activity_status": st.column_config.TextColumn("Aktivitas Pasar"),
             },
         )
 

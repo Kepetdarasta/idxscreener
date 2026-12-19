@@ -15,10 +15,11 @@
 #   4. Deteksi & update fase → tabel phase_history
 # =============================================================================
 
+import json
 import logging
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -51,11 +52,29 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 def get_conn():
-    """Buat koneksi baru ke Neon PostgreSQL."""
-    url = os.getenv("DATABASE_URL")
-    if not url:
-        raise EnvironmentError("DATABASE_URL tidak ditemukan di .env")
-    return psycopg2.connect(url)
+    """Connect only to the explicitly named staging database."""
+    url = os.getenv("STAGING_DATABASE_URL")
+    expected_name = os.getenv("STAGING_DATABASE_NAME")
+    if not url or not expected_name:
+        raise EnvironmentError(
+            "STAGING_DATABASE_URL dan STAGING_DATABASE_NAME wajib diatur; "
+            "DATABASE_URL tidak digunakan oleh pipeline ini."
+        )
+    conn = psycopg2.connect(url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_database()")
+            actual_name = cur.fetchone()[0]
+        if actual_name != expected_name:
+            raise RuntimeError(
+                f"Database guard menolak koneksi: database aktual '{actual_name}' "
+                f"berbeda dari STAGING_DATABASE_NAME '{expected_name}'."
+            )
+        logger.info("Database staging terverifikasi: %s", actual_name)
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 # =============================================================================
@@ -119,90 +138,290 @@ def sync_stocks(conn, tickers: list[str]) -> None:
 # STEP 2 — FETCH & SIMPAN OHLCV
 # =============================================================================
 
-def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> int:
-    """
-    Fetch OHLCV dari yfinance untuk trade_date, simpan ke daily_ohlcv.
-    Return jumlah baris yang berhasil disimpan.
-    """
-    logger.info(f"[2/4] Fetch OHLCV — {trade_date}")
+def _save_ohlcv_quality_events(conn, events: list[tuple]) -> None:
+    """Persist rejected/missing OHLCV observations for later diagnosis."""
+    if not events:
+        return
+    from psycopg2.extras import execute_values
 
+    with conn.cursor() as cur:
+        execute_values(cur, """
+            INSERT INTO data_quality_log
+                (table_name, stock_code, observation_date, source_name,
+                 severity, issue_code, details)
+            VALUES %s
+        """, events)
+
+
+
+def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> tuple[int, int, list[str]]:
+    """Fetch validated Yahoo Finance OHLCV. Volume is shares; value is an estimate."""
+    from src.data_quality.ohlcv import estimate_traded_value, validate_ohlcv
+
+    logger.info(f"[2/4] Fetch OHLCV — {trade_date}")
     try:
         import yfinance as yf
     except ImportError:
         logger.error("yfinance belum terinstall: pip install yfinance")
-        return 0
+        return 0, len(tickers), []
 
-    # yfinance butuh range start..end+1 untuk data satu hari
-    start = trade_date
-    end   = trade_date + timedelta(days=1)
-
+    rows, rejected, saved_tickers, quality_events = [], 0, [], []
     tickers_yf = [f"{t}.JK" for t in tickers]
-    logger.info(f"       Download {len(tickers_yf)} ticker dari yfinance...")
-
-    try:
-        raw = yf.download(
-            tickers_yf,
-            start=start,
-            end=end,
-            auto_adjust=True,
-            progress=False,
-            group_by="ticker",
-        )
-    except Exception as e:
-        logger.error(f"       yfinance error: {e}")
-        return 0
-
-    if raw.empty:
-        logger.warning(f"       Tidak ada data OHLCV untuk {trade_date} (hari libur/weekend?)")
-        return 0
-
-    rows = []
-    for ticker in tickers:
-        ticker_yf = f"{ticker}.JK"
+    for offset in range(0, len(tickers_yf), 20):
+        batch = tickers_yf[offset:offset + 20]
         try:
-            if len(tickers) == 1:
-                df_t = raw
-            else:
-                df_t = raw[ticker_yf] if ticker_yf in raw.columns.get_level_values(0) else pd.DataFrame()
+            raw = yf.download(
+                batch, start=trade_date, end=trade_date + timedelta(days=1),
+                auto_adjust=False, progress=False, group_by="ticker", threads=False,
+            )
+        except Exception as exc:
+            logger.error("yfinance batch %s failed: %s", batch, exc)
+            rejected += len(batch)
+            quality_events.extend(
+                ("daily_ohlcv", t.removesuffix(".JK").upper(), trade_date, "yahoo_finance",
+                 "error", "batch_fetch_failed", json.dumps({"error": str(exc)[:500]}))
+                for t in batch
+            )
+            continue
+        if raw is None or raw.empty:
+            rejected += len(batch)
+            quality_events.extend(
+                ("daily_ohlcv", t.removesuffix(".JK").upper(), trade_date, "yahoo_finance",
+                 "warning", "empty_batch_response", json.dumps({"batch_size": len(batch)}))
+                for t in batch
+            )
+            continue
 
-            if df_t.empty:
-                continue
-
-            row = df_t.iloc[0]
-            rows.append((
-                ticker.upper(),
-                trade_date,
-                float(row.get("Open",   0) or 0),
-                float(row.get("High",   0) or 0),
-                float(row.get("Low",    0) or 0),
-                float(row.get("Close",  0) or 0),
-                int(row.get("Volume",   0) or 0),
-                0,   # value — tidak tersedia di yfinance, isi 0
-                0,   # frequency — tidak tersedia di yfinance, isi 0
-            ))
-        except Exception as e:
-            logger.warning(f"       {ticker}: skip — {e}")
+        for ticker_yf in batch:
+            ticker = ticker_yf.removesuffix(".JK").upper()
+            try:
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if ticker_yf in raw.columns.get_level_values(0):
+                        df_t = raw[ticker_yf]
+                    elif len(batch) == 1 and "Open" in raw.columns.get_level_values(-1):
+                        df_t = raw.xs(raw.columns.get_level_values(0)[0], axis=1, level=0)
+                    else:
+                        rejected += 1
+                        quality_events.append((
+                            "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                            "ticker_missing_from_batch_response",
+                            json.dumps({"batch": batch}),
+                        ))
+                        continue
+                elif len(batch) == 1:
+                    df_t = raw
+                else:
+                    rejected += 1
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        "unexpected_batch_columns", json.dumps({"batch": batch}),
+                    ))
+                    continue
+                day_rows = df_t.loc[df_t.index.date == trade_date] if not df_t.empty else pd.DataFrame()
+                if day_rows.empty:
+                    rejected += 1
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        "no_bar_for_trade_date", json.dumps({"requested_date": str(trade_date)}),
+                    ))
+                    continue
+                row = day_rows.iloc[-1]
+                vals = [row.get(k) for k in ("Open", "High", "Low", "Close", "Volume")]
+                valid, reason = validate_ohlcv(*vals)
+                if not valid:
+                    rejected += 1
+                    logger.warning("%s rejected (%s)", ticker, reason)
+                    quality_events.append((
+                        "daily_ohlcv", ticker, trade_date, "yahoo_finance", "warning",
+                        reason,
+                        json.dumps({
+                            "requested_date": str(trade_date),
+                            "row_date": str(day_rows.index[-1].date()),
+                            "values": {
+                                field: str(value)
+                                for field, value in zip(
+                                    ("open", "high", "low", "close", "volume"), vals
+                                )
+                            },
+                        }),
+                    ))
+                    continue
+                op, hi, lo, close, volume = vals
+                close, volume = float(close), int(volume)
+                rows.append((
+                    ticker, trade_date, float(op), float(hi), float(lo), close,
+                    volume, estimate_traded_value(close, volume), None,
+                    "shares", "yfinance_close_x_volume_estimate", "yahoo_finance",
+                    datetime.now(timezone.utc),
+                ))
+                saved_tickers.append(ticker)
+            except Exception as exc:
+                rejected += 1
+                logger.warning("%s skipped: %s", ticker, exc)
+                quality_events.append((
+                    "daily_ohlcv", ticker, trade_date, "yahoo_finance", "error",
+                    "ticker_processing_error", json.dumps({"error": str(exc)[:500]}),
+                ))
 
     if not rows:
-        logger.warning("       Tidak ada baris OHLCV valid.")
-        return 0
+        logger.warning("Tidak ada baris OHLCV valid untuk %s", trade_date)
+        try:
+            _save_ohlcv_quality_events(conn, quality_events)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return 0, rejected, []
+    try:
+        with conn.cursor() as cur:
+            execute_values(cur, """
+                INSERT INTO daily_ohlcv
+                    (stock_code, trade_date, open_price, high_price, low_price,
+                     close_price, volume, value, frequency, volume_unit,
+                     value_source, source_name, ingested_at)
+                VALUES %s
+                ON CONFLICT (stock_code, trade_date) DO UPDATE SET
+                    open_price = EXCLUDED.open_price, high_price = EXCLUDED.high_price,
+                    low_price = EXCLUDED.low_price, close_price = EXCLUDED.close_price,
+                    volume = EXCLUDED.volume, value = EXCLUDED.value,
+                    frequency = EXCLUDED.frequency,
+                    volume_unit = EXCLUDED.volume_unit, value_source = EXCLUDED.value_source,
+                    source_name = EXCLUDED.source_name, ingested_at = EXCLUDED.ingested_at
+            """, rows)
+        _save_ohlcv_quality_events(conn, quality_events)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    logger.info("OHLCV tersimpan: %s; ditolak/tidak tersedia: %s", len(rows), rejected)
+    return len(rows), rejected, saved_tickers
+
+
+def load_ohlcv_from_db(
+    conn,
+    tickers: list[str],
+    trade_date: date,
+    lookback_days: int = 190,
+) -> dict[str, pd.DataFrame]:
+    """Read persisted OHLCV through trade_date and rebuild the screener features.
+
+    This function is read-only. Yahoo Finance is not called here.
+    A 190-calendar-day window approximates the existing six-month fetch horizon
+    while allowing for weekends and exchange holidays.
+    """
+    from src.data_fetcher.yfinance_fetcher import _process_df
+
+    normalized = sorted({str(t).strip().upper() for t in tickers if str(t).strip()})
+    if not normalized:
+        return {}
+
+    start_date = trade_date - timedelta(days=lookback_days)
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT stock_code, trade_date, open_price, high_price, low_price,
+                   close_price, volume
+            FROM public.daily_ohlcv
+            WHERE stock_code = ANY(%s)
+              AND trade_date >= %s
+              AND trade_date <= %s
+            ORDER BY stock_code, trade_date
+        """, (normalized, start_date, trade_date))
+        rows = cur.fetchall()
+
+    grouped: dict[str, list[tuple]] = {}
+    for stock_code, observed_date, op, hi, lo, close, volume in rows:
+        grouped.setdefault(str(stock_code).strip().upper(), []).append(
+            (observed_date, op, hi, lo, close, volume)
+        )
+
+    result: dict[str, pd.DataFrame] = {}
+    for ticker, observations in grouped.items():
+        frame = pd.DataFrame(
+            [
+                {"Open": op, "High": hi, "Low": lo, "Close": close, "Volume": volume}
+                for _day, op, hi, lo, close, volume in observations
+            ],
+            index=pd.to_datetime([item[0] for item in observations]),
+        )
+        frame.index.name = "Date"
+        processed = _process_df(frame)
+        if processed is not None and not processed.empty:
+            result[ticker] = processed
+
+    logger.info(
+        "OHLCV DB loaded: %s/%s ticker, window %s..%s",
+        len(result), len(normalized), start_date, trade_date,
+    )
+    return result
+
+
+def assess_recent_market_activity(
+    conn,
+    tickers: list[str],
+    trade_date: date,
+    min_stale_sessions: int = 3,
+) -> dict[str, str]:
+    """Read recent stored OHLCV and log activity-quality warnings.
+
+    Read-only: this function never inserts, updates, or deletes database rows.
+    Results are diagnostic only and do not change screening eligibility.
+    """
+    from collections import defaultdict
+    from src.data_quality.ohlcv import classify_market_activity
+
+    normalized = sorted({str(t).strip().upper() for t in tickers if str(t).strip()})
+    if not normalized:
+        return {}
 
     with conn.cursor() as cur:
-        execute_values(cur, """
-            INSERT INTO daily_ohlcv
-                (stock_code, trade_date, open_price, high_price, low_price,
-                 close_price, volume, value, frequency)
-            VALUES %s
-            ON CONFLICT (stock_code, trade_date) DO UPDATE SET
-                open_price  = EXCLUDED.open_price,
-                high_price  = EXCLUDED.high_price,
-                low_price   = EXCLUDED.low_price,
-                close_price = EXCLUDED.close_price,
-                volume      = EXCLUDED.volume
-        """, rows)
-    conn.commit()
-    logger.info(f"       OHLCV tersimpan: {len(rows)} saham")
-    return len(rows)
+        cur.execute("""
+            WITH ranked AS (
+                SELECT stock_code, trade_date, open_price, high_price,
+                       low_price, close_price, volume,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY stock_code
+                           ORDER BY trade_date DESC
+                       ) AS rn
+                FROM daily_ohlcv
+                WHERE stock_code = ANY(%s)
+                  AND trade_date <= %s
+            )
+            SELECT stock_code, trade_date, open_price, high_price,
+                   low_price, close_price, volume
+            FROM ranked
+            WHERE rn <= 5
+            ORDER BY stock_code, trade_date ASC
+        """, (normalized, trade_date))
+        rows = cur.fetchall()
+
+    history = defaultdict(list)
+    for stock_code, observation_date, op, hi, lo, close, volume in rows:
+        history[str(stock_code).upper()].append(
+            (observation_date, (op, hi, lo, close, volume))
+        )
+
+    statuses = {}
+    for ticker in normalized:
+        dated_observations = history.get(ticker, [])
+        status = classify_market_activity(
+            [values for _day, values in dated_observations],
+            min_stale_sessions=min_stale_sessions,
+            observation_dates=[day for day, _values in dated_observations],
+        )
+        statuses[ticker] = status
+        if status == "POSSIBLE_SUSPENSION":
+            logger.warning(
+                "%s market activity warning: POSSIBLE_SUSPENSION "
+                "(%s trailing observations; heuristic only, verify official IDX status)",
+                ticker, min_stale_sessions,
+            )
+        elif status == "ZERO_VOLUME":
+            logger.info("%s market activity: ZERO_VOLUME (diagnostic warning)", ticker)
+        elif status == "INVALID_OBSERVATION":
+            logger.warning("%s market activity: INVALID_OBSERVATION", ticker)
+
+    return statuses
+
 
 def fetch_and_save_index(conn, code: str = "IHSG", symbol: str = "^JKSE", period: str = "6mo") -> int:
     """Simpan penutupan harian IHSG ke market_index. Tidak kritis: gagal -> peringatan saja."""
@@ -277,7 +496,11 @@ def _num(v):
     """NaN/None -> None (NULL di database), selain itu float."""
     return None if v is None or pd.isna(v) else float(v)
 
-def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.DataFrame:
+def run_screener_and_save(
+    conn, tickers: list[str], trade_date: date,
+    activity_statuses: dict[str, str] | None = None,
+    ohlcv_data: dict[str, pd.DataFrame] | None = None,
+) -> pd.DataFrame:
     """
     Jalankan screener ADMD dari v1, simpan hasilnya ke screening_results.
     Return DataFrame hasil screening.
@@ -286,18 +509,23 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
 
     try:
         from src.signals.screener import run_all
-    except ImportError:
-        logger.error("Tidak bisa import screener — pastikan path benar")
-        return pd.DataFrame()
+    except ImportError as exc:
+        raise RuntimeError("Tidak bisa import screener — proses screening dibatalkan") from exc
 
-    df = run_all(tickers=tickers, use_cache=False, save_output=False, as_of_date=trade_date)
-    df = one_signal_per_ticker(df)    
+    df, detector_status = run_all(
+        tickers=tickers, use_cache=False, save_output=False,
+        as_of_date=trade_date, ohlcv_data=ohlcv_data,
+        return_detector_status=True,
+    )
+    failed_detectors = [name for name, ok in detector_status.items() if not ok]
+    if failed_detectors:
+        raise RuntimeError(
+            "ADMD detector failure(s); existing screening rows preserved: "
+            + ", ".join(failed_detectors)
+        )
+    df = one_signal_per_ticker(df)
     df = _wyckoff_only(df)
-    if df.empty:
-        logger.warning("       Screener tidak menghasilkan sinyal.")
-        return pd.DataFrame()
-
-    logger.info(f"       Screener selesai: {len(df)} sinyal")
+    logger.info(f"       Screener selesai: {len(df)} sinyal; semua detektor berhasil")
 
     # Fetch close price dari DB untuk saham yang tidak ada di hasil screener
     # (screener hanya return saham yang punya sinyal)
@@ -309,12 +537,16 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
         close   = float(row.get("close",    0) or 0)
         score   = float(row.get("strength", 0) or 0)
         note    = str(row.get("note", ""))
+        ticker_frame = (ohlcv_data or {}).get(ticker)
+        latest_volume_ratio = row.get("vol_ratio")
+        if latest_volume_ratio is None and ticker_frame is not None and not ticker_frame.empty:
+            latest_volume_ratio = ticker_frame.iloc[-1].get("vol_ratio")
 
         rows.append((
             ticker,
             trade_date,
             close,
-            None,   # volume_ratio — belum ada di v1, akan diisi nanti
+            _num(latest_volume_ratio),
             signal, # signal_type (nama asli dari v1)
             min(100, max(0, int(score * 10))),  # normalize 0–10 → 0–100
             phase,
@@ -324,19 +556,26 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
             _num(row.get("stop_loss")),
             _num(row.get("target_price")),
             _num(row.get("risk_reward_ratio")),
+            (activity_statuses or {}).get(ticker, "NO_OBSERVATIONS"),
         ))
 
-    if not rows:
-        return df
-
+    # Replace this date's results for the successfully screened ticker set.
+    # This also removes stale signals when a complete rerun produces no signal.
     with conn.cursor() as cur:
-        execute_values(cur, """
+        cur.execute(
+            "DELETE FROM screening_results WHERE screen_date = %s AND stock_code = ANY(%s)",
+            (trade_date, tickers),
+        )
+        if rows:
+            execute_values(cur, """
             INSERT INTO screening_results
                 (stock_code, screen_date, close_price, volume_ratio, signal_type, signal_score, phase,
-                 range_high, range_low, entry_price, stop_loss,target_price, risk_reward_ratio)
+                 range_high, range_low, entry_price, stop_loss,target_price, risk_reward_ratio,
+                 market_activity_status)
             VALUES %s
             ON CONFLICT (stock_code, screen_date) DO UPDATE SET
                 close_price  = EXCLUDED.close_price,
+                volume_ratio = EXCLUDED.volume_ratio,
                 signal_type  = EXCLUDED.signal_type,
                 signal_score = EXCLUDED.signal_score,
                 phase             = EXCLUDED.phase,
@@ -345,10 +584,13 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
                 entry_price       = EXCLUDED.entry_price,
                 stop_loss         = EXCLUDED.stop_loss,
                 target_price      = EXCLUDED.target_price,
-                risk_reward_ratio = EXCLUDED.risk_reward_ratio
-        """, rows)
-    conn.commit()
-    logger.info(f"       Screening results tersimpan: {len(rows)} baris")
+                risk_reward_ratio = EXCLUDED.risk_reward_ratio,
+                market_activity_status = EXCLUDED.market_activity_status
+            """, rows)
+    logger.info(
+        "       Screening results diganti untuk %s ticker: %s baris",
+        len(tickers), len(rows),
+    )
     return df
 
 
@@ -367,7 +609,11 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
     """
     logger.info(f"[4/4] Update phase history — {trade_date}")
 
-    df = _wyckoff_only(df_screening)
+    # Match the winner-selection rule used before screening_results is persisted.
+    # Without this, multiple ADMD detections for one ticker can produce different
+    # phases in screening_results and phase_history.
+    df = one_signal_per_ticker(df_screening)
+    df = _wyckoff_only(df)
     if df.empty:
         logger.info("       Tidak ada sinyal Wyckoff hari ini, fase aktif dibiarkan berjalan.")
         return
@@ -380,6 +626,13 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
             close  = float(row.get("close", 0) or 0)
             if close <= 0:
                 continue
+
+            # Serialize concurrent phase-history writers for this ticker until
+            # the surrounding transaction commits or rolls back.
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                (f"phase_history:{ticker}",),
+            )
 
             cur.execute("""
                 SELECT id, phase, phase_start
@@ -427,7 +680,6 @@ def update_phase_history(conn, df_screening: pd.DataFrame, trade_date: date) -> 
             n_switch += 1
             logger.info(f"       {ticker}: {active_phase} → {phase}")
 
-    conn.commit()
     logger.info(f"       Phase history updated: {n_new} fase baru, {n_switch} transisi.")
 
 
@@ -465,8 +717,9 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
     -------
     True jika berhasil, False jika ada error kritis
     """
-    trade_date = trade_date or date.today()
-    started_at = datetime.now()
+    from src.data_quality.ohlcv import jakarta_today, utc_now_naive
+    trade_date = trade_date or jakarta_today()
+    started_at = utc_now_naive()
 
     # Skip weekend
     if trade_date.weekday() >= 5:
@@ -494,7 +747,20 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         sync_stocks(conn, tickers)
 
         # Step 2 — OHLCV
-        n_ohlcv = fetch_and_save_ohlcv(conn, tickers, trade_date)
+        n_ohlcv, n_rejected, valid_tickers = fetch_and_save_ohlcv(conn, tickers, trade_date)
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO data_source_log
+                    (process_name, source_name, requested_for, status,
+                     records_received, records_saved, records_rejected, details)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+            """, (
+                "daily_ohlcv", "yahoo_finance", trade_date,
+                "success" if n_ohlcv and not n_rejected else ("partial" if n_ohlcv else "failed"),
+                n_ohlcv + n_rejected, n_ohlcv, n_rejected,
+                json.dumps({"volume_unit": "shares", "value_is_estimate": True}),
+            ))
+        conn.commit()
         fetch_and_save_index(conn)  # IHSG (tidak kritis)
         if n_ohlcv == 0:
             # Libur bursa (atau yfinance gagal): jangan lanjut, kalau tidak sinyal data lama
@@ -502,27 +768,82 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
             logger.warning(f"OHLCV kosong untuk {trade_date} — step 3-4 di-skip")
             log_etl_run(
                 conn, trade_date, "full_pipeline", "partial", total=len(tickers),
-                error="OHLCV kosong (libur bursa atau yfinance gagal) — step 3-4 di-skip",
+                failed=len(tickers), error="OHLCV kosong (libur bursa atau yfinance gagal) — step 3-4 di-skip",
                 started_at=started_at,
             )
-            return True
+            return False
 
-        # Step 3 — Screener
-        df_result = run_screener_and_save(conn, tickers, trade_date)
+        # Diagnostic only: warn on repeated flat OHLC / zero-volume observations.
+        # This does not change screening eligibility or mutate stored OHLCV.
+        activity_statuses = assess_recent_market_activity(
+            conn, tickers, trade_date
+        )
+        flagged = [
+            ticker for ticker, status in activity_statuses.items()
+            if status == "POSSIBLE_SUSPENSION"
+        ]
+        if flagged:
+            logger.warning(
+                "Possible suspended/stale activity detected (not official status): %s",
+                flagged,
+            )
+
+        # Step 3 — Read the persisted database rows; do not download OHLCV again.
+        screening_ohlcv = load_ohlcv_from_db(conn, valid_tickers, trade_date)
+        db_tickers = sorted(screening_ohlcv)
+        if not db_tickers:
+            raise RuntimeError(
+                f"Tidak ada histori OHLCV yang cukup di daily_ohlcv sampai {trade_date}; "
+                "screening dibatalkan agar tidak memakai cache/Yahoo sebagai fallback."
+            )
+        df_result = run_screener_and_save(
+            conn, db_tickers, trade_date,
+            activity_statuses=activity_statuses,
+            ohlcv_data=screening_ohlcv,
+        )
+
+        # Attach diagnostic status to the in-memory screening result for downstream
+        # consumers. This is intentionally not persisted to screening_results yet:
+        # that requires a separately reviewed additive migration and view update.
+        if not df_result.empty and "ticker" in df_result.columns:
+            df_result["market_activity_status"] = (
+                df_result["ticker"]
+                .astype(str)
+                .str.upper()
+                .map(activity_statuses)
+                .fillna("NO_OBSERVATIONS")
+            )
+            status_counts = df_result["market_activity_status"].value_counts().to_dict()
+            logger.info("Market activity status on screening results: %s", status_counts)
+            flagged_results = df_result[
+                df_result["market_activity_status"].isin(
+                    ["ZERO_VOLUME", "POSSIBLE_SUSPENSION", "INVALID_OBSERVATION", "NO_OBSERVATIONS"]
+                )
+            ]
+            for _, flagged_row in flagged_results.iterrows():
+                logger.warning(
+                    "Screening result quality warning: %s status=%s; "
+                    "signal remains unchanged pending review",
+                    str(flagged_row["ticker"]).upper(),
+                    flagged_row["market_activity_status"],
+                )
 
         # Step 4 — Phase history
         update_phase_history(conn, df_result, trade_date)
+        # Screening replacement and phase transitions are one atomic unit.
+        conn.commit()
 
         # Log sukses
         log_etl_run(
-            conn, trade_date, "full_pipeline", "success",
-            total=len(tickers), success=len(df_result),
+            conn, trade_date, "full_pipeline", "partial" if n_rejected else "success",
+            total=len(tickers), success=n_ohlcv, failed=max(n_rejected, len(tickers) - n_ohlcv),
+            error=(f"{n_rejected} ticker tidak memiliki OHLCV valid" if n_rejected else None),
             started_at=started_at
         )
 
         logger.info("=" * 60)
         logger.info(f"ETL PIPELINE SELESAI — {trade_date}")
-        logger.info(f"  OHLCV   : {n_ohlcv} saham")
+        logger.info(f"  OHLCV   : {n_ohlcv} saham; rejected/unavailable: {n_rejected}")
         logger.info(f"  Sinyal  : {len(df_result)} saham")
         logger.info("=" * 60)
         return True
@@ -531,6 +852,7 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         logger.error(f"ETL PIPELINE ERROR: {e}", exc_info=True)
         if conn:
             try:
+                conn.rollback()
                 log_etl_run(
                     conn, trade_date, "full_pipeline", "failed",
                     error=str(e)[:500], started_at=started_at
@@ -568,13 +890,15 @@ if __name__ == "__main__":
 
     if args.backfill > 0:
         # Mode backfill: proses beberapa hari sekaligus
-        today = date.today()
+        from src.data_quality.ohlcv import jakarta_today
+        today = jakarta_today()
         for i in range(args.backfill, -1, -1):
             d = today - timedelta(days=i)
             if d.weekday() < 5:  # skip weekend
                 run_pipeline(trade_date=d)
     else:
         # Mode normal: proses satu hari
-        target = date.fromisoformat(args.date) if args.date else date.today()
+        from src.data_quality.ohlcv import jakarta_today
+        target = date.fromisoformat(args.date) if args.date else jakarta_today()
         success = run_pipeline(trade_date=target)
         sys.exit(0 if success else 1)

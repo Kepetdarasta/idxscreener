@@ -81,9 +81,7 @@ def _run_query(sql: str, params: dict = None) -> pd.DataFrame:
 def get_latest_screening() -> pd.DataFrame:
     """
     Hasil screening pada screen_date TERBARU yang ada di database.
-    Kolom: screen_date, stock_code, stock_name, sector, close_price,
-           volume_ratio, ff_net_3d, ff_net_5d, ff_net_20d,
-           signal_type, signal_score, phase, ff_net_today, ff_value_today
+    Kolom mengikuti view v_screening_latest pada skema produksi.
     """
     return _run_query("SELECT * FROM v_screening_latest ORDER BY signal_score DESC")
 
@@ -105,8 +103,9 @@ def get_screening_by_date(screen_date) -> pd.DataFrame:
     sql = """
         SELECT sr.screen_date, sr.stock_code, s.stock_name, s.sector,
                sr.close_price, sr.volume_ratio,
-               sr.ff_net_3d, sr.ff_net_5d, sr.ff_net_20d,
-               sr.signal_type, sr.signal_score, sr.phase
+               sr.signal_type, sr.signal_score, sr.phase,
+               sr.range_high, sr.range_low, sr.entry_price, sr.stop_loss,
+               sr.target_price, sr.risk_reward_ratio
         FROM screening_results sr
         JOIN stocks s ON s.stock_code = sr.stock_code
         WHERE sr.screen_date = :d
@@ -134,7 +133,7 @@ def get_phase_history(ticker: str) -> pd.DataFrame:
     """Riwayat lengkap transisi fase untuk satu saham (termasuk yang sudah selesai)."""
     sql = """
         SELECT phase, phase_start, phase_end, duration_days,
-               price_at_start, price_at_end, price_change_pct, ff_net_cumulative
+               price_at_start, price_at_end, price_change_pct
         FROM phase_history
         WHERE stock_code = :t
         ORDER BY phase_start ASC
@@ -183,29 +182,13 @@ def get_ohlcv(ticker: str, days: int = 90) -> pd.DataFrame:
 
 @st.cache_data(ttl=300, show_spinner=False)
 def get_foreign_flow(ticker: str, days: int = 30) -> pd.DataFrame:
-    """
-    Foreign flow historis untuk satu saham, kolom disesuaikan
-    supaya cocok dipakai render_foreign_flow_chart():
-    kolom ticker, date, net_buy_sell (dalam rupiah).
-    """
-    sql = """
-        SELECT stock_code, trade_date, foreign_net_value
-        FROM foreign_flow
-        WHERE stock_code = :t
-        ORDER BY trade_date DESC
-        LIMIT :days
-    """
-    df = _run_query(sql, {"t": ticker, "days": days})
-    if df.empty:
-        return df
+    """Foreign-flow data is not yet available in the production schema.
 
-    df = df.rename(columns={
-        "stock_code": "ticker",
-        "trade_date": "date",
-        "foreign_net_value": "net_buy_sell",
-    })
-    df["net_buy_sell"] = df["net_buy_sell"].astype(float)
-    return df.sort_values("date")
+    Return a correctly shaped empty frame instead of querying a non-existent
+    table and breaking the dashboard. Connect a provider only after its
+    coverage, units, market segment and licensing have been verified.
+    """
+    return pd.DataFrame(columns=["ticker", "date", "net_buy_sell"])
 
 
 # =============================================================================

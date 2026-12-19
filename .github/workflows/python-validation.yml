@@ -1,0 +1,26 @@
+name: Python validation
+
+on:
+  push:
+    branches:
+      - feature/etl-fix-v3-db-architecture-v3
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas python-dotenv psycopg2-binary pytest yfinance
+      - name: Compile Python files
+        run: python -m compileall -q etl_pipeline.py etl_swing.py src tests
+      - name: Run unit tests
+        run: python -m pytest -q tests/
