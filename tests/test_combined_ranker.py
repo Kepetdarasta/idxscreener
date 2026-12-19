@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from src.signals.combined_ranker import rank_combined
+from src.signals.combined_ranker import rank_combined, run_combined
 
 
 class CombinedRankingTests(unittest.TestCase):
@@ -71,6 +71,10 @@ class CombinedRankingTests(unittest.TestCase):
         self.assertEqual(set(result["ticker"]), {"AAA", "BBB"})
         self.assertEqual(result.iloc[0]["ticker"], "AAA")
         self.assertEqual(list(result["rank"]), [1, 2])
+
+    def test_combined_runner_requires_explicit_ohlcv_source_data(self):
+        with self.assertRaisesRegex(ValueError, "caller-supplied OHLCV"):
+            run_combined()
 
     def test_invalid_input_schema_fails_clearly(self):
         with self.assertRaises(ValueError):
