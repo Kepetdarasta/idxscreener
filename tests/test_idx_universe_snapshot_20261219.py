@@ -42,7 +42,11 @@ class IdxUniverseSnapshot20261219Tests(unittest.TestCase):
         rows = read_csv(self.register_path)
         self.assertTrue(all(row["instrument_type_status"] == "REVIEW_REQUIRED" for row in rows))
         self.assertTrue(all(row["ordinary_share_verified"] == "false" for row in rows))
-        self.assertTrue(all(row["listing_status_verified"] == "false" for row in rows))
+        self.assertTrue(all(row["listing_status"] == "ACTIVE_LISTED" for row in rows))
+        self.assertTrue(all(row["listing_status_verified"] == "true" for row in rows))
+        self.assertTrue(all(row["listing_evidence_publisher"] == "Indonesia Stock Exchange (IDX)" for row in rows))
+        self.assertTrue(all(row["listing_evidence_source_url"] == "https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham" for row in rows))
+        self.assertTrue(all(row["listing_evidence_reference"] for row in rows))
 
         report = build_review_register_dry_run(self.register_path, self.metadata_path)
         self.assertEqual(report["candidate_count"], 945)
@@ -50,6 +54,7 @@ class IdxUniverseSnapshot20261219Tests(unittest.TestCase):
         self.assertEqual(report["metadata"]["missing_stock_name_count"], 0)
         self.assertEqual(report["metadata"]["missing_listing_board_count"], 2)
         self.assertEqual(report["plan"]["approved_row_count"], 0)
+        self.assertEqual(report["plan"]["excluded_count"], 945)
         self.assertFalse(report["database_write_performed"])
         self.assertFalse(report["plan"]["database_write_performed"])
 
