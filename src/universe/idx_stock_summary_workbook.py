@@ -98,7 +98,7 @@ def _parse_date(value: Any, field: str) -> str:
             continue
     # IDX workbook exports may use Indonesian month names, for example
     # "16 Des 2026". Normalize this lexical form without changing its meaning.
-    match = re.fullmatch(r"(\\d{1,2})\\s+([A-Za-z]+)\\.?\\s+(\\d{4})", raw)
+    match = re.fullmatch(r"(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})", raw)
     if match:
         day, month_name, year = match.groups()
         month = _INDONESIAN_MONTHS.get(month_name.lower())
