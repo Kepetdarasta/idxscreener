@@ -232,7 +232,6 @@ function detectSwing(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
   // Python swing_setup.detect has its own stricter 58-session minimum.
   if (n < 58) return { bullish, bearish };
 
-  const volumes = bars.map((b) => b.v);
   const ma5 = sma(closes, 5), ma20 = sma(closes, 20), ma50 = sma(closes, 50);
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macd = fast.map((v, i) => v - slow[i]), signal = ema(macd, 9);
