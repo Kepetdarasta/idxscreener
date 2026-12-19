@@ -108,3 +108,51 @@ No connection strings, passwords, tokens, or other secrets belong in this reposi
 - The active scheduled ETL on `main` was left unchanged per user decision.
 - No Production database or Production environment was accessed.
 - PR #3 remains Draft and unmerged.
+
+
+## 7. Official IDX source research update — 2026-12-19
+
+A review of current official IDX pages and the **IDX Data Services Catalogue & Pricelist 2027 (Rev. 3)** identifies more concrete source options. These findings improve the source plan but do not grant automatic permission to scrape, store, display, or redistribute data.
+
+### Public website observations
+
+- The official IDX Daftar Saham page currently appears in the public index with 944 rows and these visible fields: code, company name, listing date, shares, and listing board. It does not expose a per-code ordinary/preferred security-type field in the visible table.
+- The official Stock Summary page appears in the public index with a 23 November 2026 timestamp and 945 rows. Its visible download/table fields include remarks, last trading date, listed/tradable shares, daily price/volume/value/frequency, Foreign Buy/Sell, and Non-Regular volume/value/frequency.
+- The 944-row Daftar Saham view and 945-row Stock Summary view are different views/snapshots. Do not force them into a one-to-one join or assume the one-row difference represents a specific security. Obtain both source files, effective dates, and source metadata before reconciliation.
+- A visible Download control is evidence of a user-facing download feature, not a verified machine API contract or an unrestricted automation/redistribution license.
+
+Official page references:
+- https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham
+- https://www.idx.co.id/en/market-data/trading-summary/stock-summary
+
+### IDX Data Services Catalogue & Pricelist 2027 (Rev. 3)
+
+The catalogue lists relevant licensed product fields and product families:
+
+1. **IDX Equity Delayed Order** includes trade rows with Stock Code, Board Code, Trade Price, Trade Volume, Buyer Code, Seller Code, Buyer/Seller Type (Investor Type), and Stock Data including Security Type, Sub Sector, Listed Shares, Tradable Listed Shares, Shares per Lot and Remark2. Its Stock Summary fields include Board Code and Security Status.
+2. **IDX Equity Delayed Summary** includes Stock Data fields including Security Type and Listed Shares, and Stock Summary fields including Stock Code, Stock Name, Board Code, prices, volume and value.
+3. **IDX Equity EoD** is described with Equity Orderbook Summary, Broker Statistics, Index Constituent, Index Summary, Recapitulation, Trading Summary by Investor, and Public Trade Detail.
+4. **IDX Data Reference for Enterprise** is described as including Financial Statements, Corporate Actions, routine listed-company reports, material disclosures, and company suspension/unsuspension reports.
+5. The catalogue distinguishes Display and Non-Display usage. It defines Non-Display Category 1 for algorithmic/semi-automated/program trading and Category 2 for quantitative analysis, portfolio valuation and risk management. It states distribution restrictions for these categories and contains specific conditions for indirect delayed/EoD Category 2 use. Product suitability, agreement scope, fee, allowed retention, and any display or redistribution must be confirmed with IDX/authorized redistributor in writing before implementation.
+
+Official catalogue:
+- https://www.idx.id/media/zmopzq1r/idx-data-services-catalogue-pricelist-2027_compressed.pdf
+
+### Consequence for project architecture
+
+- The public Daftar Saham and public Stock Summary pages remain discovery and sample-validation sources. They are not enough on their own to provide a verified machine-readable ordinary-share master plus authorized historical OHLCV feed.
+- A licensed IDX delayed stock-data product appears to contain the exact `Security Type` and `Board Code` fields needed to resolve the per-code classification/board gap, subject to obtaining an actual authorized sample and validating definitions/effective dates.
+- The IDX Equity EoD product description includes Broker Statistics and Trading Summary by Investor, making it a candidate source for Broker Summary and some investor-flow research. It does not prove that the exact foreign-flow-by-stock fields required by our strategy are included; a detailed field specification and sample are still required.
+- IDX Data Reference is a candidate source for fundamental statements, corporate actions, and issuer disclosures, subject to its field specification, license and reporting-period coverage.
+- Do not implement a collector or create/populate new database tables on the basis of a catalogue description alone. First obtain a field-level specification, sample, terms and authorized delivery path.
+
+### Updated next gate
+
+The most efficient next source-validation path is to request from IDX Data Services or an authorized redistributor:
+- a sanitized sample of Stock Data containing Security Type, Board Code, Security Status and Shares per Lot;
+- a Stock Summary / EoD sample with market date and raw field definitions;
+- a Broker Statistics / Trading Summary by Investor field dictionary and sample;
+- a Data Reference sample or field list for financial statements and corporate actions;
+- written confirmation covering internal quantitative use, display, storage/history, and any redistribution.
+
+The user may also provide an official public Download export for offline parser testing. Do not place credentials in chat or repository. Until a sample and permission scope are verified, the relevant adapters remain disabled and all unresolved security classifications remain review-required.
