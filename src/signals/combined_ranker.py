@@ -118,7 +118,7 @@ def rank_combined(
             close_t, ma50 = trend_map[ticker]
             if pd.notna(close_t) and pd.notna(ma50) and ma50 > 0:
                 trend_status = "above_ma50" if close_t > ma50 else "below_ma50"
-                points_trend = 30.0 if close_t > ma50 else 0.0
+                points_trend = 30.0 if close_t > ma50 and (a_bull or s_bull) else 0.0
 
         score = round(points_admd + points_swing + points_trend, 1)
         risk_flags = []
