@@ -57,7 +57,7 @@ class IdxStockSummaryWorkbookParserTests(unittest.TestCase):
         self.assertEqual(parsed["last_trading_date"], "2026-12-18")
         self.assertEqual(parsed["volume"], 391100)
         self.assertEqual(parsed["listed_shares"], 1924688333)
-        self.assertEqual(parsed["tradeble_shares"], 1924688333)
+        self.assertEqual(parsed["tradeable_shares"], 1924688333)
         self.assertEqual(parsed["source_fields"]["Tradeble Shares"], 1924688333)
         self.assertEqual(parsed["source_filename"], "Stock Summary-20261218.xlsx")
 
