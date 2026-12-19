@@ -1,0 +1,110 @@
+# IDX Screener Hybrid — Module Acceptance Matrix
+**Assessment date:** 2026-12-19  
+**Working branch:** `feature/hybrid-preview-foundation`  
+**Database scope:** Neon STAGING only  
+**Release posture:** development / Preview; not production-ready
+
+## 1. Operating decisions
+
+- The automatic ETL workflow on `main` remains enabled by user decision. This document/change does not modify its schedule, secrets, code, or target.
+- New development and validation remain on `feature/hybrid-preview-foundation`.
+- The Preview database reader uses the dedicated `hybrid_preview_ro` role. GitHub Actions verified the exact database, role, transaction read-only setting, object grants, and returned counts on 2026-12-19.
+- No ETL was executed by this work. No STAGING or Production database write, migration, role change, or PR merge was performed.
+- Pull Request #3 remains Draft and unmerged.
+- Universe master membership and daily screening eligibility are separate:
+  - Master membership requires verified ordinary-share class and independently verified active listing status.
+  - Daily eligibility follows Policy A: an exact-date candle and positive volume.
+  - Zero-volume bars remain stored but do not count as indicator sessions.
+
+## 2. Verified implementation and data baseline
+
+### Engineering
+- Latest baseline before this matrix: commit `ad1986f4fb48899a6ce9b5087e1a06c09b4d7cba`.
+- Application CI on that commit: success (Python compile, complete unittest suite, 944-candidate read-only import-plan dry run, ESLint, TypeScript, Next.js build).
+- Neon read-only workflow: success on 2026-12-19.
+- Verified connection identity: database `neondb`, role `hybrid_preview_ro`, `transaction_read_only=on`.
+- The role's verified access is limited to the seven Preview dashboard objects; DML and other write privileges were rejected by the workflow checks.
+
+### Neon Preview data snapshot (read-only, 2026-12-19)
+- `stocks`: 45 rows / 45 distinct tickers.
+- `daily_ohlcv`: 4,447 rows / 45 tickers.
+- Date coverage: 2026-06-22 through 2026-12-16.
+- Volume rows: 4,438 positive, 9 zero, 0 null, 0 negative.
+- Positive-volume session distribution: 33 tickers with 100 sessions, 10 with 99, one with 98, and PTPP with 50.
+- PTPP's latest positive-volume date: 2026-10-02. It has no positive-volume bar on the global latest date.
+- All 45 stock master rows have missing `board` metadata.
+- This is a dated Preview snapshot, not a live-market completeness assertion and not full IDX coverage.
+- No ticker currently meets the Swing tracker's 400-positive-session minimum across the observed 45-ticker set.
+
+### Universe evidence
+- The source inventory snapshot contains 944 candidate codes.
+- A KSEI Shares directory match is not evidence of ordinary/common class.
+- Captured evidence at the last admission-gate review supports zero fully verified ordinary-share admissions and zero independently verified current listing statuses. This means evidence is insufficient, not that the exchange has no ordinary shares.
+- CNTB is a known preferred-stock exception in a separate IDX source and is not part of the 944-code workbook snapshot.
+- Aggregate IDX Common/Other counts cannot be used to classify individual securities.
+
+## 3. Module acceptance matrix
+
+| Module / workstream | Current status | Required source and inputs | Schema / data dependency | Required tests and acceptance criteria |
+|---|---|---|---|---|
+| Ordinary-share universe and master | BLOCKED — evidence incomplete | Dated official IDX instrument/security reference or issuer-level official documents; per-code ordinary/preferred classification; separately verified active listing status; listing board; source URL, effective date, reviewer | Reviewed source artifacts and evidence register; master model must keep instrument class, listing status, trading/suspension status, and data availability separate | Per-code evidence traceable; unknown/conflicting rows fail closed; duplicates rejected; suspended but listed ordinary shares remain master members; approved allowlist reproducible; no automatic promotion from KSEI membership or aggregate counts |
+| Official IDX Stock Summary parser | PROVISIONAL — offline parser exists | One actual official export or authorized response for a known market date; exact source format, headers, retrieval time and permitted use | Sanitized fixture in tests; raw payload hash and source provenance; no master classification side effects | Real sample matches parser contract; pagination contiguous; totals stable; date consistent; unique codes; nulls/numeric formatting documented; partial or HTML/challenge response rejected; no live collector until access/use is authorized |
+| OHLCV ingestion and canonical repository | PARTIAL — architecture present; semantics unresolved | Explicit approved provider and usage rights; price-adjustment behavior, corporate-action treatment, volume unit, trading-date semantics, source timestamp; requested ticker list | `daily_ohlcv`; canonical source contract; provenance for provider, fetched time, price-adjustment state, volume unit | Duplicate/gap/freshness audit; raw vs adjusted price reconciliation; volume unit reconciled; Policy A fixture tests; zero-volume bars retained but excluded from indicator sessions; exact-date positive volume required for daily eligibility |
+| Data freshness and data health | PARTIAL — Preview page exists | Expected market calendar and provider's publication/update semantics; latest expected trading date | Per-ticker OHLCV and master membership; source retrieval metadata | Distinguish fresh, stale, missing, unavailable, incomplete, and valid-empty; holidays/weekends not misclassified; report per ticker and global status; no silent empty-data fallback |
+| ADMD / Wyckoff technical phase | PARTIAL — heuristic implementation | Canonical Neon STAGING OHLCV; agreed lookback and event definitions; manually reviewed labeled examples | OHLCV repository and derived features; `phase_history`, `screening_results` | Deterministic unit tests; known-example acceptance set; no zero-volume session in indicators; document that current ADMD rules are heuristics until full Wyckoff event/phase validation; no performance claim without backtest |
+| Swing MA/MACD and tracker | PARTIAL — code exists; data coverage insufficient | Canonical OHLCV; minimum 400 positive-volume sessions per requested ticker; exact-date positive-volume bar; explicit strategy rules and costs | `daily_ohlcv`, `swing_trades`, `swing_signals` | MA/MACD fixtures; missing/short-history ticker blocks full-table replacement; all requested tickers must pass coverage; preserve prior tracker on failed gate; out-of-sample backtest includes costs, slippage, liquidity and drawdown |
+| Fundamental analysis | NOT IMPLEMENTED / NOT VALIDATED | Permitted, authoritative issuer financial statements or licensed fundamentals feed; reporting period, publication date, restatement and corporate-action metadata | Proposed normalized income statement, balance sheet, cash-flow and filing/provenance model; not yet approved | Reconcile sample issuers to original reports; preserve fiscal periods and restatements; distinguish missing from zero; data coverage and as-of dates visible |
+| Financial ratios and valuation | NOT IMPLEMENTED / NOT VALIDATED | Approved formula dictionary; sector classification; financial statements; price and shares-outstanding basis | Depends on validated fundamentals and price/corporate-action semantics | Unit tests for denominator zero/negative/missing; TTM vs annual/quarterly alignment; sector-specific applicability; independent sample reconciliation; valuation dates aligned |
+| Foreign Flow Analysis | BLOCKED — source/table absent in audited snapshot | Permitted data source and license; definitions for net value/volume, foreign buy/sell, regular vs non-regular market, date and currency/unit | No validated `foreign_flow` table/source found in the prior schema audit; separate observation schema requires review | Reconcile sample dates/tickers to source; no mixing of regular/non-regular activity; missing source shown as unavailable, not zero; freshness and provenance visible |
+| Broker Summary Analysis | NOT IMPLEMENTED / NOT VALIDATED | Permitted broker summary source; broker-code dictionary; definition of buy/sell/net aggregation, market segment and unit | No validated broker-summary ingestion/schema found in the prior code audit | Reproducible aggregation from source fixture; mapping unknown broker codes visible; clarify broker activity is not beneficial ownership; licensing and redistribution verified |
+| Integrated score / ranking | NOT READY — scale contract unresolved | Approved component definitions, weights, confidence and missing-data penalties | Existing technical strength 0–10 vs legacy `screening_results.signal_score` schema described as 0–100; canonical contract not agreed | One documented scale; missing modules not treated as zero-positive; versioned weights; no silent rescaling of historical values; rank stability and out-of-sample tests |
+| Actual portfolio tracking | NOT IMPLEMENTED as user portfolio | User holdings, cash, transactions, fees/taxes, corporate actions and broker statements or user-entered records | Separate portfolio ledger; do not reuse `swing_trades` signal/backtest tracker as actual holdings | Reconcile positions, average cost, realized/unrealized P&L, cash and corporate actions to fixtures/statements; audit trail and portfolio risk metrics |
+| Dashboard and Preview release | PARTIAL — CI and Preview deploy pass; end-to-end acceptance pending | Correct Preview URL and read-only role; explicit data availability/coverage states | Next.js pages and seven read-only database objects | Smoke-test pages with empty/partial/stale data; errors are visible; no accidental write routes; labels reflect partial/unavailable capabilities; accessibility and responsive checks |
+
+## 4. Priority order and release gates
+
+### Phase 1 — Universe and source validation (immediate priority)
+1. Obtain an actual official IDX Stock Summary export for a known date, or a documented authorized feed/reference that supplies the necessary security metadata.
+2. Verify parser behavior offline against the actual sample. The parser remains provisional until this passes.
+3. Resolve per-code ordinary-share class and active listing status separately. Preserve unresolved rows as review-required.
+4. Do not change `DEFAULT_UNIVERSE` from LQ45 and do not import the 944 candidates merely because they appear in the directory.
+
+**Exit gate:** dated source fixture, parser validation report, per-code evidence completeness report, and reproducible approved ordinary-share allowlist. Import plan remains read-only until separately approved.
+
+### Phase 2 — OHLCV quality and history readiness
+1. Reconcile price adjustment and corporate-action behavior.
+2. Resolve Yahoo volume unit and persisted Neon volume semantics; keep unknown until evidence exists.
+3. Produce coverage, duplicate, gap, zero-volume, stale-ticker and exact-date eligibility reports for the approved universe.
+4. Collect sufficient history before any Swing full-table recomputation.
+
+**Exit gate:** approved source semantics and full-universe data-quality report. Any STAGING write requires separate explicit approval.
+
+### Phase 3 — Technical module acceptance
+- Validate ADMD/Wyckoff and Swing independently using the same canonical OHLCV.
+- Use reproducible manually reviewed chart examples and test fixtures.
+- Complete cost-aware out-of-sample backtesting before making performance claims.
+
+### Phase 4 — Fundamental, valuation, flow and broker modules
+- Approve source rights and data dictionary before designing ingestion.
+- Build and validate each module independently.
+- Do not create/populate missing data tables merely to make dashboard pages appear complete.
+
+### Phase 5 — Scoring, portfolio and release
+- Freeze component scales and missing-data behavior before integrated ranking.
+- Build an actual portfolio ledger independently from technical signal tracking.
+- Complete end-to-end Preview acceptance, security review, operational monitoring and rollback plan before any Production request.
+
+## 5. Immediate dependency on the user / external sources
+
+The next item that cannot be safely fabricated by code is an actual official IDX Stock Summary export or authorized data-feed sample. A user may provide a sanitized Excel/CSV export (no credentials) for offline parser validation. For commercial/production data use, IDX data-use and licensing permission must be confirmed separately.
+
+No connection strings, passwords, tokens, or other secrets belong in this repository or in chat.
+
+## 6. Safety and change log for this deliverable
+
+- This matrix is documentation only.
+- No ETL run was initiated.
+- No database writes, migrations, or role/secret changes were performed.
+- The active scheduled ETL on `main` was left unchanged per user decision.
+- No Production database or Production environment was accessed.
+- PR #3 remains Draft and unmerged.
