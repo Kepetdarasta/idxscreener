@@ -64,6 +64,13 @@ class CombinedRankingTests(unittest.TestCase):
         self.assertIn("BELOW_MA50", row["risk_flags"])
         self.assertEqual(row["trend_status"], "below_ma50")
 
+    def test_bearish_only_signal_does_not_gain_bullish_trend_points(self):
+        swing = pd.DataFrame([{"ticker": "BEAR", "signal": "Swing_Exit_Warning", "strength": 8.0, "close": 50}])
+        trend = pd.DataFrame([{"ticker": "BEAR", "close": 50, "ma50": 45}])
+        row = rank_combined(pd.DataFrame(), swing, trend).iloc[0]
+        self.assertEqual(row["score"], 0.0)
+        self.assertEqual(row["category"], "waspada")
+
     def test_rank_is_deterministic_and_ticker_union_is_used(self):
         admd = pd.DataFrame([{"ticker": "BBB", "signal": "Akumulasi", "strength": 6.0, "close": 20}])
         swing = pd.DataFrame([{"ticker": "AAA", "signal": "Swing_Early_Bullish", "strength": 9.0, "close": 10}])
