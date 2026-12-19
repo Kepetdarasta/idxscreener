@@ -128,6 +128,8 @@ jobs:
         run: npm run lint
       - name: TypeScript check
         run: npx tsc --noEmit
+      - name: Pure combined engine tests
+        run: npm test
       - name: Next.js production build
         env:
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/idxscreener_ci
