@@ -278,7 +278,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     const swingBear = latestSignal(swing.bearish, []);
     if (!admdBull && !admdBear && !swingBull && !swingBear) continue;
     const trendMa = sma(bars.map((b) => b.c), 50).at(-1);
-    const trend = Number.isFinite(trendMa) ? (bars[bars.length - 1].c > trendMa ? "above_ma50" : "below_ma50") : "unknown";
+    const trend = typeof trendMa === "number" && Number.isFinite(trendMa) ? (bars[bars.length - 1].c > trendMa ? "above_ma50" : "below_ma50") : "unknown";
     const pointsAdmd = admdBull ? Math.max(0, Math.min(10, admdBull.strength)) / 10 * 35 : 0;
     const pointsSwing = swingBull ? Math.max(0, Math.min(10, swingBull.strength)) / 10 * 35 : 0;
     const pointsTrend = trend === "above_ma50" && (admdBull || swingBull) ? 30 : 0;
