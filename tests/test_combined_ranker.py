@@ -91,6 +91,17 @@ class CombinedRankingTests(unittest.TestCase):
         self.assertEqual(row["swing_signal"], None)
         self.assertIn("peringatan Swing Swing_Exit_Warning", row["reason"])
 
+
+    def test_canonical_trend_close_overrides_rounded_admd_signal_close(self):
+        admd = pd.DataFrame([
+            {"ticker": "DIST", "signal": "Distribusi", "strength": 5.0, "close": 123.0},
+        ])
+        trend = pd.DataFrame([
+            {"ticker": "DIST", "close": 123.45, "ma50": 120.0},
+        ])
+        row = rank_combined(admd, pd.DataFrame(), trend=trend).iloc[0]
+        self.assertEqual(row["close"], 123.45)
+
     def test_combined_runner_requires_explicit_ohlcv_source_data(self):
         with self.assertRaisesRegex(ValueError, "caller-supplied OHLCV"):
             run_combined()
