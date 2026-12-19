@@ -3,6 +3,7 @@ import { sql } from "./db";
 type DbBar = {
   stock_code: string;
   stock_name: string;
+  as_of_date: string;
   sector: string | null;
   d: string;
   o: number;
@@ -232,8 +233,13 @@ const CATEGORY_ORDER: Record<CombinedCategory, number> = {
 
 export async function getCombinedRanking(): Promise<CombinedResult> {
   const records = await sql`
-    WITH ranked_bars AS (
-      SELECT d.stock_code, s.stock_name, s.sector,
+    WITH latest AS (
+      SELECT MAX(d.trade_date) AS as_of_date
+      FROM daily_ohlcv d
+      JOIN stocks active ON active.stock_code = d.stock_code AND active.is_active = true
+    ),
+    ranked_bars AS (
+      SELECT d.stock_code, s.stock_name, s.sector, to_char(latest.as_of_date, 'YYYY-MM-DD') AS as_of_date,
              to_char(d.trade_date, 'YYYY-MM-DD') AS d,
              d.open_price::float AS o, d.high_price::float AS h,
              d.low_price::float AS l, d.close_price::float AS c,
@@ -241,10 +247,11 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
              ROW_NUMBER() OVER (PARTITION BY d.stock_code ORDER BY d.trade_date DESC) AS rn
       FROM daily_ohlcv d
       JOIN stocks s ON s.stock_code = d.stock_code AND s.is_active = true
+      CROSS JOIN latest
       WHERE d.volume > 0
         AND d.open_price > 0 AND d.high_price > 0 AND d.low_price > 0 AND d.close_price > 0
     )
-    SELECT stock_code, stock_name, sector, d, o, h, l, c, v
+    SELECT stock_code, stock_name, sector, as_of_date, d, o, h, l, c, v
     FROM ranked_bars
     WHERE rn <= 100
     ORDER BY stock_code, d
@@ -258,7 +265,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     group.bars.push({ d: row.d, o: Number(row.o), h: Number(row.h), l: Number(row.l), c: Number(row.c), v: Number(row.v) });
     grouped.set(row.stock_code, group);
   }
-  const asOfDate = records.reduce((latest, row) => row.d > latest ? row.d : latest, records[0].d);
+  const asOfDate = records[0].as_of_date;
   const eligible = [...grouped.entries()].filter(([, value]) => value.bars[value.bars.length - 1]?.d === asOfDate);
   const rows: CombinedRow[] = [];
 
@@ -269,6 +276,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     const admdBear = latestSignal(admd.bearish, []);
     const swingBull = latestSignal(swing.bullish, ["Swing_Confirmed_Bullish", "Swing_Early_Bullish", "MA_Golden_Cross", "MACD_Bullish_Cross"]);
     const swingBear = latestSignal(swing.bearish, []);
+    if (!admdBull && !admdBear && !swingBull && !swingBear) continue;
     const trendMa = sma(bars.map((b) => b.c), 50).at(-1);
     const trend = Number.isFinite(trendMa) ? (bars[bars.length - 1].c > trendMa ? "above_ma50" : "below_ma50") : "unknown";
     const pointsAdmd = admdBull ? Math.max(0, Math.min(10, admdBull.strength)) / 10 * 35 : 0;
