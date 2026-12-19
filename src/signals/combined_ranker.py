@@ -142,14 +142,18 @@ def rank_combined(
         else:
             category = "waspada"
 
+        # The trend input carries the canonical, unrounded latest close
+        # from the shared OHLCV batch. Prefer it so ADMD detector display
+        # rounding (e.g. Distribution/Mark Down) cannot alter the ranking row.
         close = None
-        # Preserve the latest close for bearish-only watchlist rows as well.
-        # Prefer the selected bullish setup when present, then fall back to
-        # the selected bearish signal from Swing or ADMD.
-        for row in (s_row, a_row, s_bear_row, a_bear_row):
-            if row is not None and pd.notna(row.get("close")):
-                close = float(row["close"])
-                break
+        if ticker in trend_map and pd.notna(trend_map[ticker][0]):
+            close = float(trend_map[ticker][0])
+        else:
+            # Fallback for callers that rank precomputed signals without trend data.
+            for row in (s_row, a_row, s_bear_row, a_bear_row):
+                if row is not None and pd.notna(row.get("close")):
+                    close = float(row["close"])
+                    break
         stop = float(s_row["stop_price"]) if s_row is not None and pd.notna(s_row.get("stop_price")) else None
         target = float(s_row["target_price"]) if s_row is not None and pd.notna(s_row.get("target_price")) else None
 
