@@ -40,19 +40,32 @@ def _valid_frame(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
 
 
 def _best_signal(frame: pd.DataFrame, ticker: str, bullish: set[str], bearish: set[str]):
-    rows = frame[frame["ticker"].astype(str).str.upper() == ticker]
+    rows = frame[frame["ticker"].astype(str).str.upper() == ticker].copy()
     if rows.empty:
-        return None, None, None
-    rows = rows.copy()
-    rows["strength"] = pd.to_numeric(rows.get("strength"), errors="coerce").fillna(0.0)
-    matches = rows[rows["signal"].isin(bullish | bearish)]
-    if matches.empty:
-        return None, None, None
-    # Prefer strongest signal; deterministic tie-break by signal name.
-    matches = matches.sort_values(["strength", "signal"], ascending=[False, True])
-    row = matches.iloc[0]
-    return str(row["signal"]), float(row["strength"]), row
+        return None, None, None, None, None, None
+    if "strength" not in rows.columns:
+        rows["strength"] = 0.0
+    rows["strength"] = pd.to_numeric(rows["strength"], errors="coerce").fillna(0.0)
 
+    bull_rows = rows[rows["signal"].isin(bullish)].copy()
+    bear_rows = rows[rows["signal"].isin(bearish)].copy()
+    # Prefer the more actionable phase/setup when a detector emits both
+    # an underlying phase and its later confirmation.
+    bull_priority = {
+        "Mark Up": 0, "Swing_Confirmed_Bullish": 0,
+        "Swing_Early_Bullish": 1, "Akumulasi": 2,
+        "MA_Golden_Cross": 3, "MACD_Bullish_Cross": 4,
+    }
+    def choose(candidates):
+        if candidates.empty:
+            return None, None
+        candidates["_priority"] = candidates["signal"].map(bull_priority).fillna(99)
+        row = candidates.sort_values(["_priority", "strength", "signal"], ascending=[True, False, True]).iloc[0]
+        return str(row["signal"]), float(row["strength"]), row
+
+    bull_signal, bull_strength, bull_row = choose(bull_rows)
+    bear_signal, bear_strength, bear_row = choose(bear_rows)
+    return bull_signal, bull_strength, bull_row, bear_signal, bear_strength, bear_row
 
 def rank_combined(
     admd: Optional[pd.DataFrame],
@@ -89,13 +102,13 @@ def rank_combined(
 
     results = []
     for ticker in tickers:
-        a_signal, a_strength, a_row = _best_signal(admd, ticker, BULLISH_ADMD, BEARISH_ADMD)
-        s_signal, s_strength, s_row = _best_signal(swing, ticker, BULLISH_SWING, BEARISH_SWING)
+        a_signal, a_strength, a_row, a_bear_signal, a_bear_strength, _ = _best_signal(admd, ticker, BULLISH_ADMD, BEARISH_ADMD)
+        s_signal, s_strength, s_row, s_bear_signal, s_bear_strength, _ = _best_signal(swing, ticker, BULLISH_SWING, BEARISH_SWING)
 
         a_bull = a_signal in BULLISH_ADMD
-        a_bear = a_signal in BEARISH_ADMD
+        a_bear = a_bear_signal in BEARISH_ADMD
         s_bull = s_signal in BULLISH_SWING
-        s_bear = s_signal in BEARISH_SWING
+        s_bear = s_bear_signal in BEARISH_SWING
 
         points_admd = (max(0.0, min(10.0, a_strength or 0.0)) / 10.0) * 35 if a_bull else 0.0
         points_swing = (max(0.0, min(10.0, s_strength or 0.0)) / 10.0) * 35 if s_bull else 0.0
@@ -140,6 +153,10 @@ def rank_combined(
             reasons.append(f"ADMD {a_signal} ({a_strength:.1f}/10)")
         if s_signal:
             reasons.append(f"Swing {s_signal} ({s_strength:.1f}/10)")
+        if a_bear_signal:
+            reasons.append(f"peringatan ADMD {a_bear_signal}")
+        if s_bear_signal:
+            reasons.append(f"peringatan Swing {s_bear_signal}")
         if trend_status != "unknown":
             reasons.append("close " + ("di atas" if trend_status == "above_ma50" else "di bawah") + " MA50")
         if not reasons:
