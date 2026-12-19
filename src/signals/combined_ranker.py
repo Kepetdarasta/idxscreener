@@ -176,3 +176,35 @@ def rank_combined(
     for rank, row in enumerate(results, start=1):
         row["rank"] = rank
     return pd.DataFrame(results, columns=OUTPUT_COLUMNS)
+
+
+
+def run_combined(tickers=None, as_of_date=None, ohlcv=None, trend=None) -> pd.DataFrame:
+    """Run the repository ADMD and Swing detectors over the same OHLCV batch.
+
+    Supply canonical OHLCV frames to avoid any implicit Yahoo Finance fetch.
+    The caller controls the source and screening date; no database writes occur.
+    """
+    if ohlcv is None:
+        raise ValueError("run_combined requires caller-supplied OHLCV; implicit data fetching is disabled")
+    from src.data.ohlcv_repository import get_eligible_bars, normalize_bars
+    from src.signals.screener import run_all as run_admd
+    from src.swing.swing_screener import run_swing
+
+    raw = normalize_bars(ohlcv)
+    screening_date = as_of_date
+    if screening_date is None:
+        dates = [frame.index[-1].date() for frame in raw.values() if not frame.empty]
+        if not dates:
+            return pd.DataFrame(columns=OUTPUT_COLUMNS)
+        screening_date = max(dates)
+    eligible = get_eligible_bars(raw, screening_date)
+    if not eligible:
+        return pd.DataFrame(columns=OUTPUT_COLUMNS)
+
+    admd_results = run_admd(
+        tickers=tickers, use_cache=False, save_output=False,
+        as_of_date=screening_date, ohlcv=eligible,
+    )
+    swing_results = run_swing(tickers=tickers, as_of_date=screening_date, ohlcv=eligible)
+    return rank_combined(admd_results, swing_results, trend=trend)
