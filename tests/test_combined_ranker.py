@@ -79,6 +79,18 @@ class CombinedRankingTests(unittest.TestCase):
         self.assertEqual(result.iloc[0]["ticker"], "AAA")
         self.assertEqual(list(result["rank"]), [1, 2])
 
+
+    def test_bearish_only_signal_retains_latest_close(self):
+        swing = pd.DataFrame([
+            {"ticker": "BEAR", "signal": "Swing_Exit_Warning", "strength": 8.0, "close": 123.45},
+        ])
+        result = rank_combined(pd.DataFrame(), swing)
+        row = result.iloc[0]
+        self.assertEqual(row["category"], "waspada")
+        self.assertEqual(row["close"], 123.45)
+        self.assertEqual(row["swing_signal"], None)
+        self.assertIn("peringatan Swing Swing_Exit_Warning", row["reason"])
+
     def test_combined_runner_requires_explicit_ohlcv_source_data(self):
         with self.assertRaisesRegex(ValueError, "caller-supplied OHLCV"):
             run_combined()
