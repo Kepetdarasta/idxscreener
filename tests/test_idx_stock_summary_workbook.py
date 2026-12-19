@@ -37,6 +37,21 @@ def row(code="AALI", number=1, last_trading_date="18 Dec 2026", volume=391100):
     }
 
 
+def indonesian_row(code="AALI", number=1, volume=391100):
+    labels = {
+        "Stock Code": "Kode Saham",
+        "Company Name": "Nama Perusahaan",
+        "Last Trading Date": "Tanggal Perdagangan Terakhir",
+        "Previous": "Sebelumnya",
+        "High": "Tertinggi",
+        "Low": "Terendah",
+        "Close": "Penutupan",
+        "Change": "Selisih",
+    }
+    source = row(code=code, number=number, last_trading_date="16 Des 2026", volume=volume)
+    return {labels.get(key, key): value for key, value in source.items()}
+
+
 class IdxStockSummaryWorkbookParserTests(unittest.TestCase):
     def setUp(self):
         self.retrieved_at = datetime(2026, 12, 19, 7, 0, tzinfo=timezone.utc)
@@ -60,6 +75,28 @@ class IdxStockSummaryWorkbookParserTests(unittest.TestCase):
         self.assertEqual(parsed["tradeable_shares"], 1924688333)
         self.assertEqual(parsed["source_fields"]["Tradeble Shares"], 1924688333)
         self.assertEqual(parsed["source_filename"], "Stock Summary-20261218.xlsx")
+
+    def test_parses_indonesian_workbook_headers_and_month_name(self):
+        parsed = parse_stock_summary_workbook(
+            [indonesian_row()],
+            snapshot_date="2026-12-16",
+            source_filename="Ringkasan Saham-20261216.xlsx",
+            retrieved_at=self.retrieved_at,
+        )[0]
+        self.assertEqual(parsed["stock_code"], "AALI")
+        self.assertEqual(parsed["company_name"], "Astra Agro Lestari Tbk.")
+        self.assertEqual(parsed["snapshot_date"], "2026-12-16")
+        self.assertEqual(parsed["last_trading_date"], "2026-12-16")
+        self.assertEqual(parsed["high"], 9525)
+        self.assertEqual(parsed["close"], 9425)
+        self.assertEqual(parsed["source_fields"]["Kode Saham"], "AALI")
+        self.assertNotIn("Stock Code", parsed["source_fields"])
+
+    def test_rejects_conflicting_english_and_indonesian_aliases(self):
+        sample = row()
+        sample["Kode Saham"] = "ABBA"
+        with self.assertRaisesRegex(ValueError, "Conflicting workbook headers"):
+            self.parse([sample])
 
     def test_snapshot_date_is_not_inferred_from_last_trading_date(self):
         parsed = self.parse([row(last_trading_date="17 Dec 2026")])[0]
