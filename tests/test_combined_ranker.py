@@ -1,0 +1,81 @@
+import unittest
+
+import pandas as pd
+
+from src.signals.combined_ranker import rank_combined
+
+
+class CombinedRankingTests(unittest.TestCase):
+    def test_empty_inputs_return_empty_schema(self):
+        result = rank_combined(pd.DataFrame(), pd.DataFrame())
+        self.assertTrue(result.empty)
+        self.assertIn("category", result.columns)
+
+    def test_accumulation_plus_early_swing_is_early_confirmation(self):
+        admd = pd.DataFrame([
+            {"ticker": "ACES", "signal": "Akumulasi", "strength": 9.3, "close": 368},
+        ])
+        swing = pd.DataFrame([
+            {"ticker": "ACES", "signal": "Swing_Early_Bullish", "strength": 7.0,
+             "close": 368, "stop_price": 350.86, "target_price": 402.29},
+        ])
+        trend = pd.DataFrame([{"ticker": "ACES", "close": 368, "ma50": 360}])
+
+        result = rank_combined(admd, swing, trend)
+        row = result.iloc[0]
+        self.assertEqual(row["ticker"], "ACES")
+        self.assertEqual(row["category"], "konfirmasi_awal")
+        self.assertEqual(row["trend_status"], "above_ma50")
+        self.assertEqual(row["score"], 79.6)
+        self.assertEqual(row["stop_price"], 350.86)
+        self.assertEqual(row["target_price"], 402.29)
+
+    def test_markup_takes_precedence_over_accumulation(self):
+        admd = pd.DataFrame([
+            {"ticker": "ABCD", "signal": "Akumulasi", "strength": 9.5, "close": 100},
+            {"ticker": "ABCD", "signal": "Mark Up", "strength": 7.5, "close": 100},
+        ])
+        swing = pd.DataFrame([
+            {"ticker": "ABCD", "signal": "Swing_Confirmed_Bullish", "strength": 8.0, "close": 100},
+        ])
+        row = rank_combined(admd, swing).iloc[0]
+        self.assertEqual(row["admd_signal"], "Mark Up")
+        self.assertEqual(row["category"], "konfirmasi_kuat")
+
+    def test_bearish_swing_warning_blocks_bullish_candidate(self):
+        admd = pd.DataFrame([
+            {"ticker": "XYZ", "signal": "Akumulasi", "strength": 9.0, "close": 200},
+        ])
+        swing = pd.DataFrame([
+            {"ticker": "XYZ", "signal": "Swing_Early_Bullish", "strength": 6.0, "close": 200},
+            {"ticker": "XYZ", "signal": "Swing_Exit_Warning", "strength": 8.0, "close": 200},
+        ])
+        row = rank_combined(admd, swing).iloc[0]
+        self.assertEqual(row["category"], "waspada")
+        self.assertIn("SWING_BEARISH", row["risk_flags"])
+        self.assertIn("peringatan Swing", row["reason"])
+
+    def test_below_ma50_is_flagged_and_not_candidate(self):
+        admd = pd.DataFrame([{"ticker": "TST", "signal": "Akumulasi", "strength": 8.0, "close": 90}])
+        swing = pd.DataFrame([{"ticker": "TST", "signal": "Swing_Early_Bullish", "strength": 7.0, "close": 90}])
+        trend = pd.DataFrame([{"ticker": "TST", "close": 90, "ma50": 100}])
+        row = rank_combined(admd, swing, trend).iloc[0]
+        self.assertEqual(row["category"], "waspada")
+        self.assertIn("BELOW_MA50", row["risk_flags"])
+        self.assertEqual(row["trend_status"], "below_ma50")
+
+    def test_rank_is_deterministic_and_ticker_union_is_used(self):
+        admd = pd.DataFrame([{"ticker": "BBB", "signal": "Akumulasi", "strength": 6.0, "close": 20}])
+        swing = pd.DataFrame([{"ticker": "AAA", "signal": "Swing_Early_Bullish", "strength": 9.0, "close": 10}])
+        result = rank_combined(admd, swing)
+        self.assertEqual(set(result["ticker"]), {"AAA", "BBB"})
+        self.assertEqual(result.iloc[0]["ticker"], "AAA")
+        self.assertEqual(list(result["rank"]), [1, 2])
+
+    def test_invalid_input_schema_fails_clearly(self):
+        with self.assertRaises(ValueError):
+            rank_combined(pd.DataFrame([{"code": "ABC"}]), pd.DataFrame())
+
+
+if __name__ == "__main__":
+    unittest.main()
