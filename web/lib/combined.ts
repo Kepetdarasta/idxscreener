@@ -196,8 +196,43 @@ function detectAdmd(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
 function detectSwing(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
   const bullish: Signal[] = [], bearish: Signal[] = [];
   const n = bars.length;
+  const closes = bars.map((b) => b.c);
+
+  // Python ma_cross.detect requires 25 sessions; keep this independent
+  // from Swing Setup's longer 58-session minimum.
+  if (n >= 25) {
+    const ma5 = sma(closes, 5), ma20 = sma(closes, 20);
+    if (Number.isFinite(ma5[n - 2]) && Number.isFinite(ma20[n - 2]) &&
+        Number.isFinite(ma5[n - 1]) && Number.isFinite(ma20[n - 1])) {
+      const gap = ma20[n - 1] ? (ma5[n - 1] - ma20[n - 1]) / ma20[n - 1] : 0;
+      if (ma5[n - 2] <= ma20[n - 2] && ma5[n - 1] > ma20[n - 1]) {
+        bullish.push({ signal: "MA_Golden_Cross", strength: round1(Math.min(10, 5 + Math.min(Math.abs(gap) * 100, 5))), close: bars[n - 1].c });
+      }
+      if (ma5[n - 2] >= ma20[n - 2] && ma5[n - 1] < ma20[n - 1]) {
+        bearish.push({ signal: "MA_Death_Cross", strength: round1(Math.min(10, 5 + Math.min(Math.abs(gap) * 100, 5))), close: bars[n - 1].c });
+      }
+    }
+  }
+
+  // Python macd_cross.detect requires 45 sessions (12,26,9 + 10 warm-up).
+  if (n >= 45) {
+    const fast = ema(closes, 12), slow = ema(closes, 26);
+    const macd = fast.map((v, i) => v - slow[i]), signal = ema(macd, 9);
+    const hist = macd[n - 1] - signal[n - 1];
+    const close = closes[n - 1];
+    const macdStrength = round1(Math.min(10, 5 + Math.min(Math.abs(hist) / close * 500, 5)));
+    if (macd[n - 2] <= signal[n - 2] && macd[n - 1] > signal[n - 1]) {
+      bullish.push({ signal: "MACD_Bullish_Cross", strength: macdStrength, close });
+    }
+    if (macd[n - 2] >= signal[n - 2] && macd[n - 1] < signal[n - 1]) {
+      bearish.push({ signal: "MACD_Bearish_Cross", strength: macdStrength, close });
+    }
+  }
+
+  // Python swing_setup.detect has its own stricter 58-session minimum.
   if (n < 58) return { bullish, bearish };
-  const closes = bars.map((b) => b.c), volumes = bars.map((b) => b.v);
+
+  const volumes = bars.map((b) => b.v);
   const ma5 = sma(closes, 5), ma20 = sma(closes, 20), ma50 = sma(closes, 50);
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macd = fast.map((v, i) => v - slow[i]), signal = ema(macd, 9);
@@ -207,24 +242,6 @@ function detectSwing(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
   const volumeOk = Number.isFinite(volPeak) && volPeak >= 1.2;
   const close = closes[n - 1], trend = ma50[n - 1];
 
-  // Same-day MA5/MA20 crossover events.
-  if (Number.isFinite(ma5[n - 2]) && Number.isFinite(ma20[n - 2]) && Number.isFinite(ma5[n - 1]) && Number.isFinite(ma20[n - 1])) {
-    const gap = ma20[n - 1] ? (ma5[n - 1] - ma20[n - 1]) / ma20[n - 1] : 0;
-    if (ma5[n - 2] <= ma20[n - 2] && ma5[n - 1] > ma20[n - 1]) {
-      bullish.push({ signal: "MA_Golden_Cross", strength: round1(Math.min(10, 5 + Math.min(Math.abs(gap) * 100, 5))), close });
-    }
-    if (ma5[n - 2] >= ma20[n - 2] && ma5[n - 1] < ma20[n - 1]) {
-      bearish.push({ signal: "MA_Death_Cross", strength: round1(Math.min(10, 5 + Math.min(Math.abs(gap) * 100, 5))), close });
-    }
-  }
-
-  // Same-day MACD cross events.
-  const hist = macd[n - 1] - signal[n - 1];
-  const macdStrength = round1(Math.min(10, 5 + Math.min(Math.abs(hist) / close * 500, 5)));
-  if (macd[n - 2] <= signal[n - 2] && macd[n - 1] > signal[n - 1]) bullish.push({ signal: "MACD_Bullish_Cross", strength: macdStrength, close });
-  if (macd[n - 2] >= signal[n - 2] && macd[n - 1] < signal[n - 1]) bearish.push({ signal: "MACD_Bearish_Cross", strength: macdStrength, close });
-
-  // Combined Swing Setup: crossover age up to 3 sessions, MA50 filter and ATR-based risk levels.
   if (maDown !== null || macdDown !== null) {
     let score = maDown !== null && macdDown !== null ? 7 : 5;
     if (close < trend) score += 1;
