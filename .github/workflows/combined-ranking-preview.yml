@@ -1,0 +1,131 @@
+name: Combined Ranking Preview (Neon STAGING read-only)
+
+on:
+  push:
+    branches:
+      - feature/hybrid-preview-foundation
+    paths:
+      - ".github/workflows/combined-ranking-preview.yml"
+      - "src/signals/combined_ranker.py"
+      - "src/signals/screener.py"
+      - "src/swing/**"
+      - "src/data/ohlcv_repository.py"
+      - "src/data/neon_ohlcv_reader.py"
+      - "config.py"
+      - "requirements.txt"
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Confirm this run reads Neon STAGING only and performs no database writes"
+        required: true
+        type: choice
+        options:
+          - I_CONFIRM_STAGING_READ_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: combined-ranking-preview
+  cancel-in-progress: false
+
+jobs:
+  screen:
+    name: Run combined ADMD + Swing ranking from Neon STAGING
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IDX_ETL_TARGET: STAGING
+      STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Confirm read-only STAGING intent
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_STAGING" != "I_CONFIRM_STAGING_READ_ONLY" ]]; then
+            echo "::error::Explicit STAGING-only confirmation is required."
+            exit 1
+          fi
+          if [[ -z "${STAGING_OHLCV_READONLY_DATABASE_URL:-}" ]]; then
+            echo "::error::STAGING_OHLCV_READONLY_DATABASE_URL is missing."
+            exit 1
+          fi
+          echo "This workflow uses only the dedicated STAGING read-only role."
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run combined ranking without database writes
+        run: |
+          set -euo pipefail
+          mkdir -p output/combined-ranking
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from config import DEFAULT_UNIVERSE
+          from src.data.ohlcv_repository import fetch_ohlcv_batch
+          from src.signals.combined_ranker import run_combined
+
+          batch = fetch_ohlcv_batch(
+              DEFAULT_UNIVERSE,
+              source="neon_staging",
+              use_cache=False,
+          )
+          if not batch.bars:
+              raise SystemExit("Neon STAGING returned no OHLCV bars.")
+
+          result = run_combined(
+              tickers=DEFAULT_UNIVERSE,
+              ohlcv=batch.bars,
+          )
+          if result.empty:
+              raise SystemExit("Combined ranking returned no eligible signal rows.")
+
+          output = Path("output/combined-ranking")
+          result.to_csv(output / "combined_ranking.csv", index=False)
+          dates = sorted({
+              frame.index[-1].strftime("%Y-%m-%d")
+              for frame in batch.bars.values()
+              if frame is not None and not frame.empty
+          })
+          summary = {
+              "source": batch.provenance.source,
+              "screening_date": str(max(
+                  frame.index[-1].date()
+                  for frame in batch.bars.values()
+                  if frame is not None and not frame.empty
+              )),
+              "tickers_loaded": len(batch.bars),
+              "ranked_rows": len(result),
+              "categories": result["category"].value_counts().to_dict(),
+              "database_writes": 0,
+              "output": "combined_ranking.csv",
+          }
+          (output / "summary.json").write_text(
+              json.dumps(summary, indent=2, ensure_ascii=False),
+              encoding="utf-8",
+          )
+          print(json.dumps(summary, indent=2, ensure_ascii=False))
+          print(result.head(20).to_string(index=False))
+          PY
+
+      - name: Upload screening result
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-ranking-preview
+          path: output/combined-ranking/
+          if-no-files-found: error
+          retention-days: 14
