@@ -47,7 +47,19 @@ export type CombinedResult = {
   rows: CombinedRow[];
 };
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+// Match Python's round(value, digits): nearest value, ties to even.
+const roundEven = (value: number, digits = 1) => {
+  const factor = 10 ** digits;
+  const scaled = value * factor;
+  const lower = Math.floor(scaled);
+  const fraction = scaled - lower;
+  const isTie = Math.abs(fraction - 0.5) <= 1e-9;
+  const rounded = isTie
+    ? (lower % 2 === 0 ? lower : lower + 1)
+    : Math.round(scaled);
+  return rounded / factor;
+};
+const round1 = (n: number) => roundEven(n, 1);
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
 const max = (values: number[]) => values.length ? Math.max(...values) : NaN;
 const min = (values: number[]) => values.length ? Math.min(...values) : NaN;
@@ -236,8 +248,8 @@ function detectSwing(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
             bullish.push({
               signal: both ? "Swing_Confirmed_Bullish" : "Swing_Early_Bullish",
               strength: round1(Math.min(10, score)), close,
-              stop: Math.round(stop * 100) / 100,
-              target: Math.round(target * 100) / 100,
+              stop: roundEven(stop, 2),
+              target: roundEven(target, 2),
             });
           }
         }
@@ -302,7 +314,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     const pointsAdmd = admdBull ? Math.max(0, Math.min(10, admdBull.strength)) / 10 * 35 : 0;
     const pointsSwing = swingBull ? Math.max(0, Math.min(10, swingBull.strength)) / 10 * 35 : 0;
     const pointsTrend = trend === "above_ma50" && (admdBull || swingBull) ? 30 : 0;
-    const score = Math.round((pointsAdmd + pointsSwing + pointsTrend) * 10) / 10;
+    const score = round1(pointsAdmd + pointsSwing + pointsTrend);
     const riskFlags: string[] = [];
     if (admdBear) riskFlags.push("ADMD_BEARISH");
     if (swingBear) riskFlags.push("SWING_BEARISH");
