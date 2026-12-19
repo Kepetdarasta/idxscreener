@@ -20,7 +20,7 @@
 
 ### Engineering
 - Earlier engineering baseline: commit `ad1986f4fb48899a6ce9b5087e1a06c09b4d7cba`; current working branch includes the 2026-12-19 workbook compatibility and 945-candidate snapshot changes.
-- Application CI run `50464638341` passed both Python and web jobs, including the complete unit-test suite, the historical 944-candidate dry run, and the new 945-candidate dry run. A subsequent listing-evidence update adds per-code `ACTIVE_LISTED` provenance to the 945 register and is covered by the next CI run.
+- Application CI run `50464994293` passed both Python and web jobs on retry attempt 2. Python compile, the complete unit-test suite, the historical 944-candidate dry run, and the new 945-candidate dry run all passed. The first web attempt failed in Next.js/Turbopack Google font resolution; rerunning the unchanged web job passed ESLint, TypeScript, and production build. The run's tested code commit is `65d415c1abba769b224deccc66ef62a03eadcdac`; subsequent commits on this branch are documentation-only.
 - Neon read-only workflow: success on 2026-12-19.
 - Verified connection identity: database `neondb`, role `hybrid_preview_ro`, `transaction_read_only=on`.
 - The role's verified access is limited to the seven Preview dashboard objects; DML and other write privileges were rejected by the workflow checks.
