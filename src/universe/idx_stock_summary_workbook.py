@@ -41,6 +41,8 @@ _HEADER_ALIASES = {
     "Low": ("Terendah",),
     "Close": ("Penutupan",),
     "Change": ("Selisih",),
+    "Value": ("Nilai",),
+    "Frequency": ("Frekuensi",),
 }
 _INDONESIAN_MONTHS = {
     "jan": 1, "januari": 1,
