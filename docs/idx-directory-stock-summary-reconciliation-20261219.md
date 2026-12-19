@@ -42,6 +42,18 @@ This newer workbook has populated board values for PYFA and MBMA; the prior 2026
 
 Board data does not establish ordinary-share class. The 945 rows must not be mass-approved as ordinary shares from this workbook alone.
 
+
+### Change versus the 13 December candidate snapshot
+
+The 19 December Daftar Saham workbook was reconciled against the repository's `data/universe/idx_universe_codes_20261213.csv` candidate snapshot (944 unique codes):
+- Prior candidate count: 944.
+- 19 December official directory count: 945.
+- New code in the 19 December workbook: `ANDA`.
+- Prior candidate codes absent from the 19 December workbook: none.
+- The prior 944-code candidate set is retained in full; the directory adds one new source candidate.
+
+This is a source-universe delta only. `ANDA` is not automatically admitted to the ordinary-share allowlist; class and current listing-status evidence still have to be independently reviewed.
+
 ## 3. Stock Summary — 18 December 2026
 
 - Sheet: `Sheet1`
