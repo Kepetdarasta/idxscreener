@@ -123,6 +123,23 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
         result = build_indicator_sessions({"ABCD": frame})
         self.assertNotIn("ABCD", result)
 
+    def test_malformed_candle_excluded_but_preserved_in_raw_history(self):
+        frame = bars(["2026-12-10", "2026-12-11"], [100, 100])
+        frame.loc["2026-12-11", "High"] = 10.0
+        frame.loc["2026-12-11", "Close"] = 10.5
+        raw = normalize_bars({"ABCD": frame})
+        active = build_indicator_sessions(raw)
+        self.assertEqual(len(raw["ABCD"]), 2)
+        self.assertEqual(len(active["ABCD"]), 1)
+        self.assertEqual(active["ABCD"].index[-1], pd.Timestamp("2026-12-10"))
+
+    def test_valid_candle_body_must_fit_inside_high_low(self):
+        frame = bars(["2026-12-10"], [100])
+        frame.loc["2026-12-10", "Open"] = 12.0
+        frame.loc["2026-12-10", "High"] = 11.0
+        active = build_indicator_sessions({"ABCD": frame})
+        self.assertNotIn("ABCD", active)
+
     def test_duplicate_trade_date_rejected(self):
         frame = bars(["2026-12-10", "2026-12-10"], [10, 20])
         with self.assertRaises(ValueError):
