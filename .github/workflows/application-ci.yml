@@ -79,6 +79,34 @@ jobs:
           })
           PY
 
+      - name: Run 945-candidate 19 December read-only import-plan dry run
+        run: |
+          python -m src.universe.review_register \
+            --register data/universe/idx_security_evidence_review_register_20261219.csv \
+            --metadata data/universe/idx_company_metadata_20261219_reconciled.csv \
+            --output /tmp/universe-import-dry-run-20261219.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/universe-import-dry-run-20261219.json").read_text(encoding="utf-8"))
+          plan = report["plan"]
+          assert report["candidate_count"] == 945, report["candidate_count"]
+          metadata = report["metadata"]
+          assert metadata["matched_candidate_count"] == 945, metadata
+          assert metadata["missing_stock_name_count"] == 0, metadata
+          assert metadata["missing_listing_board_count"] == 2, metadata
+          assert plan["approved_row_count"] == 0, plan["approved_row_count"]
+          assert plan["database_write_performed"] is False
+          assert report["database_write_performed"] is False
+          print({
+              "candidate_count": report["candidate_count"],
+              "metadata": metadata,
+              "approved_row_count": plan["approved_row_count"],
+              "excluded_count": plan["excluded_count"],
+              "database_write_performed": plan["database_write_performed"],
+          })
+          PY
+
   web:
     name: Next.js lint, type check and production build
     runs-on: ubuntu-24.04
