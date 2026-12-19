@@ -298,6 +298,9 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       CROSS JOIN latest
       WHERE d.volume > 0
         AND d.open_price > 0 AND d.high_price > 0 AND d.low_price > 0 AND d.close_price > 0
+        AND d.high_price >= d.low_price
+        AND d.high_price >= GREATEST(d.open_price, d.close_price)
+        AND d.low_price <= LEAST(d.open_price, d.close_price)
     )
     SELECT stock_code, stock_name, sector, as_of_date, d, o, h, l, c, v
     FROM ranked_bars
