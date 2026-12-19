@@ -58,7 +58,7 @@ def _best_signal(frame: pd.DataFrame, ticker: str, bullish: set[str], bearish: s
     }
     def choose(candidates):
         if candidates.empty:
-            return None, None
+            return None, None, None
         candidates["_priority"] = candidates["signal"].map(bull_priority).fillna(99)
         row = candidates.sort_values(["_priority", "strength", "signal"], ascending=[True, False, True]).iloc[0]
         return str(row["signal"]), float(row["strength"]), row
