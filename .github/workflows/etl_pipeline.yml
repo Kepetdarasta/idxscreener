@@ -1,8 +1,8 @@
 name: ETL Pipeline EOD
 
 on:
-  schedule:
-    - cron: "15 10 * * 1-5"
+  # Daily schedule intentionally paused by project owner on 2026-12-19.
+  # Manual dispatch remains available for separately approved ETL runs.
   workflow_dispatch:
     inputs:
       trade_date:
