@@ -207,4 +207,15 @@ def run_combined(tickers=None, as_of_date=None, ohlcv=None, trend=None) -> pd.Da
         as_of_date=screening_date, ohlcv=eligible,
     )
     swing_results = run_swing(tickers=tickers, as_of_date=screening_date, ohlcv=eligible)
+    if trend is None:
+        trend_rows = []
+        for ticker, frame in eligible.items():
+            closes = pd.to_numeric(frame["Close"], errors="coerce")
+            ma50 = closes.rolling(50, min_periods=50).mean().iloc[-1]
+            trend_rows.append({
+                "ticker": ticker,
+                "close": float(closes.iloc[-1]),
+                "ma50": float(ma50) if pd.notna(ma50) else None,
+            })
+        trend = pd.DataFrame(trend_rows, columns=["ticker", "close", "ma50"])
     return rank_combined(admd_results, swing_results, trend=trend)
