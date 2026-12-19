@@ -291,8 +291,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
              to_char(d.trade_date, 'YYYY-MM-DD') AS d,
              d.open_price::float AS o, d.high_price::float AS h,
              d.low_price::float AS l, d.close_price::float AS c,
-             d.volume::float AS v,
-             ROW_NUMBER() OVER (PARTITION BY d.stock_code ORDER BY d.trade_date DESC) AS rn
+             d.volume::float AS v
       FROM daily_ohlcv d
       JOIN stocks s ON s.stock_code = d.stock_code AND s.is_active = true
       CROSS JOIN latest
@@ -304,7 +303,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     )
     SELECT stock_code, stock_name, sector, as_of_date, d, o, h, l, c, v
     FROM ranked_bars
-    WHERE rn <= 100
+    -- Keep the full valid history so recursive EMA values match Python.
     ORDER BY stock_code, d
   ` as unknown as DbBar[];
 
