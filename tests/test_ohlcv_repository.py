@@ -37,6 +37,9 @@ class SharedOhlcvPolicyTests(unittest.TestCase):
             [100, 100, 0, 100, 100, 100],
         )
         frame["Close"] = [10.0, 11.0, 99.0, 12.0, 13.0, 14.0]
+        # Keep positive-volume candles structurally valid. The zero-volume
+        # outlier remains valid raw OHLC but must not enter indicator sessions.
+        frame["High"] = [11.0, 12.0, 100.0, 13.0, 14.0, 15.0]
         frame["return_1d"] = 999.0
         frame["change_3d"] = 999.0
         frame["change_5d"] = 999.0
