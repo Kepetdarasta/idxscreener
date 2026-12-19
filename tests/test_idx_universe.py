@@ -468,5 +468,36 @@ class IdxUniverseParserTests(unittest.TestCase):
             )
 
 
+    def test_accepts_exact_official_idx_workbook_headers(self):
+        rows = normalize_directory([{
+            "No": 1,
+            "Kode": "aali",
+            "Nama Perusahaan": "Astra Agro Lestari Tbk.",
+            "Tanggal Pencatatan": "09 Des 1997",
+            "Saham": "1.924.688.333",
+            "Papan Pencatatan": "Utama",
+        }])
+        self.assertEqual(rows[0]["stock_code"], "AALI")
+        self.assertEqual(rows[0]["stock_name"], "Astra Agro Lestari Tbk.")
+        self.assertEqual(rows[0]["listing_date"], "09 Des 1997")
+        self.assertEqual(rows[0]["listed_shares"], "1.924.688.333")
+        self.assertEqual(rows[0]["listing_board"], "Utama")
+        self.assertIsNone(rows[0]["instrument_type"])
+        self.assertEqual(rows[0]["instrument_type_status"], "REVIEW_REQUIRED")
+
+    def test_keeps_missing_listing_board_unverified_from_workbook(self):
+        rows = normalize_directory([{
+            "No": 1,
+            "Kode": "BWPT",
+            "Nama Perusahaan": "Eagle High Plantations Tbk.",
+            "Tanggal Pencatatan": "27 Okt 2009",
+            "Saham": "24.166.694.950",
+            "Papan Pencatatan": None,
+        }])
+        self.assertIsNone(rows[0]["listing_board"])
+        self.assertEqual(rows[0]["instrument_type_status"], "REVIEW_REQUIRED")
+        self.assertEqual(rows[0]["listing_status"], "UNVERIFIED")
+
+
 if __name__ == "__main__":
     unittest.main()
