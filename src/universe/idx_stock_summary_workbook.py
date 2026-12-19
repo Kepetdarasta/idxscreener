@@ -147,7 +147,8 @@ def parse_stock_summary_workbook(
             "source_fields": dict(row),
         }
         for header in _NUMERIC_HEADERS:
-            record[header.lower().replace(" ", "_")] = _parse_number(row.get(header), header)
+            target = "tradeable_shares" if header == "Tradeble Shares" else header.lower().replace(" ", "_")
+            record[target] = _parse_number(row.get(header), header)
         normalized.append(record)
 
     if not normalized:
