@@ -92,6 +92,10 @@
 
 **Exit gate:** approved source semantics and full-universe data-quality report. Any STAGING write requires separate explicit approval.
 
+Design documents added on 2026-12-19:
+- `docs/staging-ohlcv-source-reconciliation-20261219.md` — same-date 44-ticker OHLCV/volume/value/frequency comparison and historical value-proxy audit.
+- `docs/ohlcv-provenance-contract-proposal-20261219.md` — proposed batch provenance, adjustment/volume-unit tracking, and unavailable-vs-zero field semantics. This remains design-only; no migration or backfill is authorized.
+
 ### Phase 3 — Technical module acceptance
 - Validate ADMD/Wyckoff and Swing independently using the same canonical OHLCV.
 - Use reproducible manually reviewed chart examples and test fixtures.
