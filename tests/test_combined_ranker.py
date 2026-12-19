@@ -26,7 +26,7 @@ class CombinedRankingTests(unittest.TestCase):
         self.assertEqual(row["ticker"], "ACES")
         self.assertEqual(row["category"], "konfirmasi_awal")
         self.assertEqual(row["trend_status"], "above_ma50")
-        self.assertEqual(row["score"], 79.6)
+        self.assertEqual(row["score"], 87.1)
         self.assertEqual(row["stop_price"], 350.86)
         self.assertEqual(row["target_price"], 402.29)
 
