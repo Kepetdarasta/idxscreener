@@ -112,6 +112,26 @@ const latestSignal = (signals: Signal[], preferred: string[]) => {
   })[0];
 };
 
+function passesMarkupRiskFilter(bars: Bar[]): boolean {
+  // Match src/signals/risk_manager.py: Stage 3 rejects Mark Up below RR 1.2.
+  const n = bars.length;
+  const rangeWindow = bars.slice(-21, -1);
+  if (rangeWindow.length < 20) return false;
+
+  const rangeHigh = max(rangeWindow.map((bar) => bar.h));
+  const rangeLow = min(rangeWindow.map((bar) => bar.l));
+  const resistance = max(bars.slice(-6, -1).map((bar) => bar.h));
+  const atr = atrSeries(bars, 14)[n - 1];
+  if (![rangeHigh, rangeLow, resistance, atr].every(Number.isFinite) || atr <= 0 || rangeHigh <= rangeLow) return false;
+
+  const close = bars[n - 1].c;
+  const stop = Math.max(resistance - atr, rangeLow);
+  const risk = close - stop;
+  const reward = rangeHigh - rangeLow;
+  if (risk <= 0) return false;
+  return reward / risk >= 1.2;
+}
+
 function detectAdmd(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
   const bullish: Signal[] = [], bearish: Signal[] = [];
   const n = bars.length, closes = bars.map((b) => b.c), volumes = bars.map((b) => b.v);
@@ -135,7 +155,7 @@ function detectAdmd(bars: Bar[]): { bullish: Signal[]; bearish: Signal[] } {
     const resistance = max(bars.slice(-6, -1).map((b) => b.h));
     const ratio = vr20;
     const obvNow = obv[n - 1], priorObvHigh = max(obv.slice(-6, -1));
-    if (bars[n - 1].c > resistance && Number.isFinite(ratio) && ratio >= 1.5 && obvNow >= priorObvHigh) {
+    if (bars[n - 1].c > resistance && Number.isFinite(ratio) && ratio >= 1.5 && obvNow >= priorObvHigh && passesMarkupRiskFilter(bars)) {
       bullish.push({ signal: "Mark Up", strength: round1(Math.min(10, 7 + Math.min(2, ratio - 1.5))), close: bars[n - 1].c });
     }
   }
