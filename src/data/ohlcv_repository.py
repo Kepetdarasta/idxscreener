@@ -83,8 +83,16 @@ def truncate_bars(data: Mapping[str, pd.DataFrame], as_of_date=None) -> Dict[str
 
 def _valid_price_rows(frame: pd.DataFrame) -> pd.Series:
     prices_valid = frame[PRICE_COLUMNS].notna().all(axis=1) & (frame[PRICE_COLUMNS] > 0).all(axis=1)
+    # Reject structurally impossible candles before indicator calculations.
+    # Keep the raw row in normalize_bars for auditability; only the indicator
+    # session view excludes it.
+    candle_shape_valid = (
+        (frame["High"] >= frame["Low"])
+        & (frame["High"] >= frame[["Open", "Close"]].max(axis=1))
+        & (frame["Low"] <= frame[["Open", "Close"]].min(axis=1))
+    )
     volume_valid = frame["Volume"].notna() & (frame["Volume"] >= 0)
-    return prices_valid & volume_valid
+    return prices_valid & candle_shape_valid & volume_valid
 
 
 def build_indicator_sessions(data: Mapping[str, pd.DataFrame], as_of_date=None) -> Dict[str, pd.DataFrame]:
