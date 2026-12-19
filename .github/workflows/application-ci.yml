@@ -14,6 +14,7 @@ on:
       - ".github/workflows/application-ci.yml"
       - ".github/workflows/etl_pipeline.yml"
       - ".github/workflows/staging-readonly-ohlcv-check.yml"
+      - ".github/workflows/combined-ranking-preview.yml"
   pull_request:
     branches:
       - main
