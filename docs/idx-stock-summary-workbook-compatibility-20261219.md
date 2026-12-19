@@ -77,14 +77,15 @@ The following files are added without overwriting their 13 December predecessors
 
 - `data/universe/idx_universe_codes_20261219.csv`: 945 unique candidate codes, equal to the 13 December 944-code list plus ANDA.
 - `data/universe/idx_company_metadata_20261219_reconciled.csv`: prior 944-code metadata carried forward, with 19 December observations applied to PYFA, MBMA, BWPT, and INKP, and ANDA appended. PYFA is recorded as Pengembangan; MBMA as Utama; BWPT and INKP remain blank for listing board in the 19 December export.
-- `data/universe/idx_security_evidence_review_register_20261219.csv`: 945 candidates; every row remains `REVIEW_REQUIRED`, with ordinary-share and current listing-status verification set to false.
+- `data/universe/idx_security_evidence_review_register_20261219.csv`: 945 candidates; every row remains `REVIEW_REQUIRED` for instrument class. Each code is separately recorded as `ACTIVE_LISTED` with per-code evidence referencing the 19 December IDX Daftar Saham snapshot and the official IDX Daftar Saham URL. This evidence establishes inclusion in the dated listed-share directory only; it does not establish ordinary/preferred class or current trading/suspension status.
 
 The metadata artifact is explicitly reconciled from dated source observations; it is not a raw copy of the workbook. The old 13 December snapshots remain unchanged.
 
 ## 7. Admission and screening decisions remain unchanged
 
 - No row is admitted as an ordinary share from these workbook fields.
-- No current listing status is inferred from the listing-board field.
+- The 19 December Daftar Saham roster is used as dated evidence for `ACTIVE_LISTED` membership for its 945 codes; it is not a trading-status or instrument-class source.
+- No current listing status is inferred from the listing-board field alone.
 - `GOTOM` remains outside the directory-derived candidate list pending issuer/security reference review.
 - The current 944-code evidence set is not silently rewritten; the 945-code snapshot has its own dated register.
 - `DEFAULT_UNIVERSE` remains LQ45 until a reviewed ordinary-share allowlist exists.
