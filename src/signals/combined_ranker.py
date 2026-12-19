@@ -40,6 +40,8 @@ def _valid_frame(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
 
 
 def _best_signal(frame: pd.DataFrame, ticker: str, bullish: set[str], bearish: set[str]):
+    if frame.empty:
+        return None, None, None, None, None, None
     rows = frame[frame["ticker"].astype(str).str.upper() == ticker].copy()
     if rows.empty:
         return None, None, None, None, None, None
