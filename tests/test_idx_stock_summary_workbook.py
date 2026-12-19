@@ -47,6 +47,8 @@ def indonesian_row(code="AALI", number=1, volume=391100):
         "Low": "Terendah",
         "Close": "Penutupan",
         "Change": "Selisih",
+        "Value": "Nilai",
+        "Frequency": "Frekuensi",
     }
     source = row(code=code, number=number, last_trading_date="16 Des 2026", volume=volume)
     return {labels.get(key, key): value for key, value in source.items()}
@@ -89,6 +91,8 @@ class IdxStockSummaryWorkbookParserTests(unittest.TestCase):
         self.assertEqual(parsed["last_trading_date"], "2026-12-16")
         self.assertEqual(parsed["high"], 9525)
         self.assertEqual(parsed["close"], 9425)
+        self.assertEqual(parsed["value"], 3699670000)
+        self.assertEqual(parsed["frequency"], 471)
         self.assertEqual(parsed["source_fields"]["Kode Saham"], "AALI")
         self.assertNotIn("Stock Code", parsed["source_fields"])
 
