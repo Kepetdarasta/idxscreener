@@ -104,8 +104,8 @@ def rank_combined(
 
     results = []
     for ticker in tickers:
-        a_signal, a_strength, a_row, a_bear_signal, a_bear_strength, _ = _best_signal(admd, ticker, BULLISH_ADMD, BEARISH_ADMD)
-        s_signal, s_strength, s_row, s_bear_signal, s_bear_strength, _ = _best_signal(swing, ticker, BULLISH_SWING, BEARISH_SWING)
+        a_signal, a_strength, a_row, a_bear_signal, a_bear_strength, a_bear_row = _best_signal(admd, ticker, BULLISH_ADMD, BEARISH_ADMD)
+        s_signal, s_strength, s_row, s_bear_signal, s_bear_strength, s_bear_row = _best_signal(swing, ticker, BULLISH_SWING, BEARISH_SWING)
 
         a_bull = a_signal in BULLISH_ADMD
         a_bear = a_bear_signal in BEARISH_ADMD
@@ -143,7 +143,10 @@ def rank_combined(
             category = "waspada"
 
         close = None
-        for row in (s_row, a_row):
+        # Preserve the latest close for bearish-only watchlist rows as well.
+        # Prefer the selected bullish setup when present, then fall back to
+        # the selected bearish signal from Swing or ADMD.
+        for row in (s_row, a_row, s_bear_row, a_bear_row):
             if row is not None and pd.notna(row.get("close")):
                 close = float(row["close"])
                 break
