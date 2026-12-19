@@ -6,7 +6,7 @@
 
 ## 1. Operating decisions
 
-- The automatic ETL workflow on `main` remains enabled by user decision. This document/change does not modify its schedule, secrets, code, or target.
+- The scheduled daily ETL trigger on `main` was removed on 2026-12-19 with the project owner's approval; manual workflow dispatch remains available. ETL code, secrets, and target were not changed.
 - New development and validation remain on `feature/hybrid-preview-foundation`.
 - The Preview database reader uses the dedicated `hybrid_preview_ro` role. GitHub Actions verified the exact database, role, transaction read-only setting, object grants, and returned counts on 2026-12-19.
 - No ETL was executed by this work. No STAGING or Production database write, migration, role change, or PR merge was performed.
@@ -19,8 +19,8 @@
 ## 2. Verified implementation and data baseline
 
 ### Engineering
-- Latest baseline before this matrix: commit `ad1986f4fb48899a6ce9b5087e1a06c09b4d7cba`.
-- Application CI on that commit: success (Python compile, complete unittest suite, 944-candidate read-only import-plan dry run, ESLint, TypeScript, Next.js build).
+- Earlier engineering baseline: commit `ad1986f4fb48899a6ce9b5087e1a06c09b4d7cba`; current working branch includes the 2026-12-19 workbook compatibility and 945-candidate snapshot changes.
+- Application CI has passed Python compile and complete unit tests including the dated 945-candidate register tests. The CI workflow now includes separate read-only dry runs for the historical 944-code and new 945-code snapshots; the latest workflow after adding the 945-code step is being verified.
 - Neon read-only workflow: success on 2026-12-19.
 - Verified connection identity: database `neondb`, role `hybrid_preview_ro`, `transaction_read_only=on`.
 - The role's verified access is limited to the seven Preview dashboard objects; DML and other write privileges were rejected by the workflow checks.
@@ -37,10 +37,10 @@
 - No ticker currently meets the Swing tracker's 400-positive-session minimum across the observed 45-ticker set.
 
 ### Universe evidence
-- The source inventory snapshot contains 944 candidate codes.
+- The original 13 December source snapshot contains 944 candidates. The separate 19 December candidate snapshot contains 945 codes (the 944 prior codes plus ANDA); the new 945-row evidence register remains fully review-required.
 - A KSEI Shares directory match is not evidence of ordinary/common class.
 - Captured evidence at the last admission-gate review supports zero fully verified ordinary-share admissions and zero independently verified current listing statuses. This means evidence is insufficient, not that the exchange has no ordinary shares.
-- CNTB is a known preferred-stock exception in a separate IDX source and is not part of the 944-code workbook snapshot.
+- CNTB is a known preferred-stock exception in a separate IDX source and is not part of the 945-code candidate snapshot.
 - Aggregate IDX Common/Other counts cannot be used to classify individual securities.
 
 
@@ -48,17 +48,17 @@
 
 - The Daftar Saham workbook contains 945 unique codes; the 13 December source candidate CSV contains 944. The latest directory adds `ANDA`; no previous candidate code is removed.
 - The Stock Summary workbook contains 946 unique codes and one additional code relative to the directory: `GOTOM`. It remains a review-only extra and is not automatically added to the directory or master.
-- `src/universe/idx_stock_summary_workbook.py` is a pure parser for the exact Excel headers in the uploaded Stock Summary export. It requires the caller to supply the export `snapshot_date` separately from per-row `Last Trading Date`, preserves zero-volume values and raw fields, and does not classify securities or persist data.
-- `tests/test_idx_stock_summary_workbook.py` covers the exported header vocabulary, date separation, zero/null numeric values, duplicate codes, duplicate row numbers, invalid dates/numbers, and missing required headers.
+- `src/universe/idx_stock_summary_workbook.py` is a pure parser for both the Indonesian 16 December and English 18 December workbook headers. It recognizes `Kode Saham`, `Nilai`, `Frekuensi`, `Tertinggi`, `Terendah`, `Penutupan`, and other verified aliases; parses Indonesian month labels such as `Des`; takes `snapshot_date` explicitly; keeps `Last Trading Date` separate; and preserves raw fields and zero-volume values without classification or persistence.
+- `tests/test_idx_stock_summary_workbook.py` covers English and Indonesian header vocabularies, alias conflicts, Indonesian month parsing, snapshot-date separation, zero/null numeric values, duplicate codes/row numbers, invalid dates/numbers, and missing headers. Offline whole-workbook validation parsed 946 rows and 946 unique codes for both 16 and 18 December, with all row dates matching each export date.
 - `src/universe/idx_universe.py` now recognizes the exact Daftar Saham workbook headers `Nama Perusahaan`, `Tanggal Pencatatan`, and `Papan Pencatatan`; tests preserve missing board and review-required class status.
-- The application CI's read-only import-plan check still intentionally targets the dated 944-code evidence register from 13 December. Do not change its expected count to 945 until a new dated evidence register has been reconciled and independently reviewed.
+- The 13 December 944-candidate dry run remains as a historical check. A separate 19 December 945-candidate dry run now asserts 945 matched metadata rows, exactly two missing listing-board values (BWPT and INKP), zero approved ordinary shares, and no database writes. The new register is reconciled as a candidate inventory but its class/listing evidence remains unverified.
 
 ## 3. Module acceptance matrix
 
 | Module / workstream | Current status | Required source and inputs | Schema / data dependency | Required tests and acceptance criteria |
 |---|---|---|---|---|
 | Ordinary-share universe and master | BLOCKED — evidence incomplete | Dated official IDX instrument/security reference or issuer-level official documents; per-code ordinary/preferred classification; separately verified active listing status; listing board; source URL, effective date, reviewer | Reviewed source artifacts and evidence register; master model must keep instrument class, listing status, trading/suspension status, and data availability separate | Per-code evidence traceable; unknown/conflicting rows fail closed; duplicates rejected; suspended but listed ordinary shares remain master members; approved allowlist reproducible; no automatic promotion from KSEI membership or aggregate counts |
-| Official IDX Stock Summary parser | PROVISIONAL — JSON and Excel workbook parsers exist; real sample shape now covered by tests | One actual official export or authorized response for a known market date; exact source format, headers, retrieval time and permitted use | Sanitized fixture in tests; raw payload hash and source provenance; no master classification side effects | Real sample matches parser contract; pagination contiguous; totals stable; date consistent; unique codes; nulls/numeric formatting documented; partial or HTML/challenge response rejected; no live collector until access/use is authorized |
+| Official IDX Stock Summary parser | PROVISIONAL — Indonesian and English Excel workbook adapters pass the two supplied dated samples; JSON endpoint and source-use authorization remain unverified | Source provenance, IDX field definitions, permitted use, and additional dated samples; for JSON, an authorized response fixture with pagination metadata | Pure workbook adapter and raw source-field preservation; explicit snapshot date and separate last-trading date; no master-classification side effects | Full 16 and 18 December workbook samples parse to 946 unique rows each; exact date sets; zero volumes preserved; duplicate and conflicting headers rejected; field units and official source semantics documented; no live collector until access/use is authorized |
 | OHLCV ingestion and canonical repository | PARTIAL — architecture present; semantics unresolved | Explicit approved provider and usage rights; price-adjustment behavior, corporate-action treatment, volume unit, trading-date semantics, source timestamp; requested ticker list | `daily_ohlcv`; canonical source contract; provenance for provider, fetched time, price-adjustment state, volume unit | Duplicate/gap/freshness audit; raw vs adjusted price reconciliation; volume unit reconciled; Policy A fixture tests; zero-volume bars retained but excluded from indicator sessions; exact-date positive volume required for daily eligibility |
 | Data freshness and data health | PARTIAL — Preview page exists | Expected market calendar and provider's publication/update semantics; latest expected trading date | Per-ticker OHLCV and master membership; source retrieval metadata | Distinguish fresh, stale, missing, unavailable, incomplete, and valid-empty; holidays/weekends not misclassified; report per ticker and global status; no silent empty-data fallback |
 | ADMD / Wyckoff technical phase | PARTIAL — heuristic implementation | Canonical Neon STAGING OHLCV; agreed lookback and event definitions; manually reviewed labeled examples | OHLCV repository and derived features; `phase_history`, `screening_results` | Deterministic unit tests; known-example acceptance set; no zero-volume session in indicators; document that current ADMD rules are heuristics until full Wyckoff event/phase validation; no performance claim without backtest |
@@ -74,10 +74,10 @@
 ## 4. Priority order and release gates
 
 ### Phase 1 — Universe and source validation (immediate priority)
-1. Obtain an actual official IDX Stock Summary export for a known date, or a documented authorized feed/reference that supplies the necessary security metadata.
-2. Verify parser behavior offline against the actual sample. The parser remains provisional until this passes.
+1. Confirm the provenance, official field definitions, terms and permitted use for the supplied 16 and 18 December workbooks; obtain Security Type and independently verifiable listing-status evidence.
+2. Continue offline parser tests across further dated samples and any authorized JSON contract; the supplied 16 and 18 December Excel samples already pass whole-workbook structural validation.
 3. Resolve per-code ordinary-share class and active listing status separately. Preserve unresolved rows as review-required.
-4. Do not change `DEFAULT_UNIVERSE` from LQ45 and do not import the 944 candidates merely because they appear in the directory.
+4. Do not change `DEFAULT_UNIVERSE` from LQ45 and do not import the 945 candidates merely because they appear in the directory.
 
 **Exit gate:** dated source fixture, parser validation report, per-code evidence completeness report, and reproducible approved ordinary-share allowlist. Import plan remains read-only until separately approved.
 
