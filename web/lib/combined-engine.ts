@@ -49,7 +49,7 @@ export const round1 = (n: number) => roundEven(n, 1);
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
 const max = (values: number[]) => values.length ? Math.max(...values) : NaN;
 const min = (values: number[]) => values.length ? Math.min(...values) : NaN;
-const sma = (values: number[], period: number): number[] =>
+export const sma = (values: number[], period: number): number[] =>
   values.map((_, i) => i + 1 < period ? NaN : mean(values.slice(i + 1 - period, i + 1)));
 const ema = (values: number[], period: number): number[] => {
   const alpha = 2 / (period + 1);
@@ -102,7 +102,7 @@ const crossAge = (a: number[], b: number[], window: number, up: boolean): number
   }
   return null;
 };
-const latestSignal = (signals: Signal[], preferred: string[]) => {
+export const latestSignal = (signals: Signal[], preferred: string[]) => {
   if (!signals.length) return null;
   return [...signals].sort((a, b) => {
     const pa = preferred.indexOf(a.signal), pb = preferred.indexOf(b.signal);
