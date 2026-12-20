@@ -97,8 +97,9 @@ const crossAge = (a: number[], b: number[], window: number, up: boolean): number
   if (a.length < window + 2) return null;
   const hi = up ? a : b, lo = up ? b : a, last = hi.length - 1;
   if (!(hi[last] > lo[last])) return null;
+  // Match Python _cross_age: k=1 compares the previous bar with the latest bar.
   for (let k = 1; k <= window; k++) {
-    if (hi[last - k - 1] <= lo[last - k - 1] && hi[last - k] > lo[last - k]) return k;
+    if (hi[last - k] <= lo[last - k] && hi[last - k + 1] > lo[last - k + 1]) return k;
   }
   return null;
 };
