@@ -487,5 +487,11 @@
       "close": 98,
       "volume": 1800
     }
-  ]
+  ],
+  "expected_swing": {
+    "signal": "Swing_Exit_Warning",
+    "strength": 9,
+    "stop_price": null,
+    "target_price": null
+  }
 }
