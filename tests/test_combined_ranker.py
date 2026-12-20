@@ -17,9 +17,9 @@ class CombinedRankingTests(unittest.TestCase):
         for _, row in result.iterrows():
             actual.append({
                 "ticker": row["ticker"], "rank": int(row["rank"]), "category": row["category"],
-                "score": float(row["score"]), "admd_signal": row["admd_signal"],
+                "score": float(row["score"]), "admd_signal": None if pd.isna(row["admd_signal"]) else row["admd_signal"],
                 "admd_strength": None if pd.isna(row["admd_strength"]) else float(row["admd_strength"]),
-                "swing_signal": row["swing_signal"],
+                "swing_signal": None if pd.isna(row["swing_signal"]) else row["swing_signal"],
                 "swing_strength": None if pd.isna(row["swing_strength"]) else float(row["swing_strength"]),
                 "close": None if pd.isna(row["close"]) else float(row["close"]),
                 "stop_price": None if pd.isna(row["stop_price"]) else float(row["stop_price"]),
