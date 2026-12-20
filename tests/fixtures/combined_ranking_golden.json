@@ -138,8 +138,38 @@
       "risk_flags": []
     },
     {
-      "ticker": "TST",
+      "ticker": "AAA",
       "rank": 3,
+      "category": "pantau",
+      "score": 31.5,
+      "admd_signal": null,
+      "admd_strength": null,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 9,
+      "close": 10,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "unknown",
+      "risk_flags": []
+    },
+    {
+      "ticker": "BBB",
+      "rank": 4,
+      "category": "pantau",
+      "score": 21,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 6,
+      "swing_signal": null,
+      "swing_strength": null,
+      "close": 20,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "unknown",
+      "risk_flags": []
+    },
+    {
+      "ticker": "TST",
+      "rank": 5,
       "category": "waspada",
       "score": 52.5,
       "admd_signal": "Akumulasi",
@@ -156,7 +186,7 @@
     },
     {
       "ticker": "XYZ",
-      "rank": 4,
+      "rank": 6,
       "category": "waspada",
       "score": 52.5,
       "admd_signal": "Akumulasi",
@@ -173,7 +203,7 @@
     },
     {
       "ticker": "BEAR",
-      "rank": 5,
+      "rank": 7,
       "category": "waspada",
       "score": 0,
       "admd_signal": null,
@@ -184,36 +214,6 @@
       "stop_price": null,
       "target_price": null,
       "trend_status": "above_ma50",
-      "risk_flags": []
-    },
-    {
-      "ticker": "AAA",
-      "rank": 6,
-      "category": "pantau",
-      "score": 31.5,
-      "admd_signal": null,
-      "admd_strength": null,
-      "swing_signal": "Swing_Early_Bullish",
-      "swing_strength": 9,
-      "close": 10,
-      "stop_price": null,
-      "target_price": null,
-      "trend_status": "unknown",
-      "risk_flags": []
-    },
-    {
-      "ticker": "BBB",
-      "rank": 7,
-      "category": "pantau",
-      "score": 21,
-      "admd_signal": "Akumulasi",
-      "admd_strength": 6,
-      "swing_signal": null,
-      "swing_strength": null,
-      "close": 20,
-      "stop_price": null,
-      "target_price": null,
-      "trend_status": "unknown",
       "risk_flags": []
     }
   ]
