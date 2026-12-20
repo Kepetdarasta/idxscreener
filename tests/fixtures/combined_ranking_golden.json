@@ -168,8 +168,25 @@
       "risk_flags": []
     },
     {
-      "ticker": "TST",
+      "ticker": "XYZ",
       "rank": 5,
+      "category": "waspada",
+      "score": 82.5,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 9,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 6,
+      "close": 200,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "above_ma50",
+      "risk_flags": [
+        "SWING_BEARISH"
+      ]
+    },
+    {
+      "ticker": "TST",
+      "rank": 6,
       "category": "waspada",
       "score": 52.5,
       "admd_signal": "Akumulasi",
@@ -182,23 +199,6 @@
       "trend_status": "below_ma50",
       "risk_flags": [
         "BELOW_MA50"
-      ]
-    },
-    {
-      "ticker": "XYZ",
-      "rank": 6,
-      "category": "waspada",
-      "score": 52.5,
-      "admd_signal": "Akumulasi",
-      "admd_strength": 9,
-      "swing_signal": "Swing_Early_Bullish",
-      "swing_strength": 6,
-      "close": 200,
-      "stop_price": null,
-      "target_price": null,
-      "trend_status": "above_ma50",
-      "risk_flags": [
-        "SWING_BEARISH"
       ]
     },
     {
