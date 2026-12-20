@@ -48,15 +48,14 @@ test("zero-volume and malformed rows remain outside the engine contract", () => 
   assert.deepEqual(detectSwing(valid), { bullish: [], bearish: [] });
 });
 
-test("shared Python/TypeScript ADMD golden fixture", () => {
+function loadSharedFixture() {
   const fixturePath = fileURLToPath(new URL("../../tests/fixtures/combined_admd_golden.json", import.meta.url));
   const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
     bars: Array<{ date: string; open: number; high: number; low: number; close: number; volume: number }>;
     expected_admd: Record<string, number>;
+    expected_swing: { signal: string; strength: number; stop_price: number | null; target_price: number | null };
     screening_date: string;
   };
-  // The JSON fixture uses descriptive OHLCV names; adapt explicitly to the pure engine's Bar contract.
-  // Match the repository/SQL Policy A boundary: positive volume and valid candle geometry.
   const eligible = fixture.bars
     .filter((bar) =>
       bar.date <= fixture.screening_date &&
@@ -68,9 +67,25 @@ test("shared Python/TypeScript ADMD golden fixture", () => {
     }));
   assert.equal(eligible.at(-1)?.d, fixture.screening_date);
   assert.equal(eligible.length, fixture.bars.length - 2);
+  return { fixture, eligible };
+}
+
+test("shared Python/TypeScript ADMD golden fixture", () => {
+  const { fixture, eligible } = loadSharedFixture();
   const result = detectAdmd(eligible);
   const actual = Object.fromEntries(
     [...result.bullish, ...result.bearish].map((signal) => [signal.signal, signal.strength])
   );
   assert.deepEqual(actual, fixture.expected_admd);
+});
+
+test("shared Python/TypeScript Swing exit golden fixture", () => {
+  const { fixture, eligible } = loadSharedFixture();
+  const result = detectSwing(eligible);
+  const actual = [...result.bullish, ...result.bearish].find((signal) => signal.signal === "Swing_Exit_Warning");
+  assert.ok(actual, "expected Swing_Exit_Warning from shared fixture");
+  assert.equal(actual.signal, fixture.expected_swing.signal);
+  assert.equal(actual.strength, fixture.expected_swing.strength);
+  assert.equal(actual.stop ?? null, fixture.expected_swing.stop_price);
+  assert.equal(actual.target ?? null, fixture.expected_swing.target_price);
 });
