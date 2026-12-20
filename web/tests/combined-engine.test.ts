@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { detectAdmd, detectSwing, roundEven } from "../lib/combined-engine.ts";
 
 function bars(count: number) {
@@ -44,4 +46,26 @@ test("zero-volume and malformed rows remain outside the engine contract", () => 
   const valid = bars(58);
   assert.equal(valid.every((bar) => bar.v > 0 && bar.h >= bar.l), true);
   assert.deepEqual(detectSwing(valid), { bullish: [], bearish: [] });
+});
+
+test("shared Python/TypeScript ADMD golden fixture", () => {
+  const fixturePath = fileURLToPath(new URL("../../tests/fixtures/combined_admd_golden.json", import.meta.url));
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
+    bars: Array<{ d: string; o: number; h: number; l: number; c: number; v: number }>;
+    expected_admd: Record<string, number>;
+    screening_date: string;
+  };
+  // Match the repository/SQL Policy A boundary: positive volume and valid candle geometry.
+  const eligible = fixture.bars.filter((bar) =>
+    bar.d <= fixture.screening_date &&
+    bar.v > 0 && bar.o > 0 && bar.h > 0 && bar.l > 0 && bar.c > 0 &&
+    bar.h >= bar.l && bar.h >= Math.max(bar.o, bar.c) && bar.l <= Math.min(bar.o, bar.c)
+  );
+  assert.equal(eligible.at(-1)?.d, fixture.screening_date);
+  assert.equal(eligible.length, fixture.bars.length - 2);
+  const result = detectAdmd(eligible);
+  const actual = Object.fromEntries(
+    [...result.bullish, ...result.bearish].map((signal) => [signal.signal, signal.strength])
+  );
+  assert.deepEqual(actual, fixture.expected_admd);
 });
