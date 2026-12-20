@@ -265,3 +265,76 @@ export function detectSwing(bars: Bar[]): { bullish: Signal[]; bearish: Signal[]
 export const CATEGORY_ORDER: Record<CombinedCategory, number> = {
   konfirmasi_kuat: 0, konfirmasi_awal: 1, pantau: 2, waspada: 3,
 };
+
+
+export type CombinedSignalInput = {
+  ticker: string; signal: string; strength?: number | null; close?: number | null;
+  stop_price?: number | null; target_price?: number | null;
+};
+export type CombinedTrendInput = { ticker: string; close?: number | null; ma50?: number | null };
+
+export function rankCombinedSignals(
+  admdInput: CombinedSignalInput[], swingInput: CombinedSignalInput[], trendInput: CombinedTrendInput[] = [],
+) {
+  const bullishAdmd = new Set(["Akumulasi", "Mark Up"]);
+  const bearishAdmd = new Set(["Distribusi", "Mark Down"]);
+  const bullishSwing = new Set(["Swing_Confirmed_Bullish", "Swing_Early_Bullish", "MA_Golden_Cross", "MACD_Bullish_Cross"]);
+  const bearishSwing = new Set(["Swing_Exit_Warning", "MA_Death_Cross", "MACD_Bearish_Cross"]);
+  const bullPriority: Record<string, number> = {
+    "Mark Up": 0, "Swing_Confirmed_Bullish": 0, "Swing_Early_Bullish": 1,
+    "Akumulasi": 2, "MA_Golden_Cross": 3, "MACD_Bullish_Cross": 4,
+  };
+  const trendMap = new Map(trendInput.map((row) => [row.ticker.toUpperCase(), row]));
+  const tickers = [...new Set([...admdInput, ...swingInput].map((row) => row.ticker.toUpperCase()))].sort();
+  const best = (rows: CombinedSignalInput[], ticker: string, allowed: Set<string>, bullish: boolean) =>
+    rows.filter((row) => row.ticker.toUpperCase() === ticker && allowed.has(row.signal))
+      .sort((a, b) => (bullish ? (bullPriority[a.signal] ?? 99) - (bullPriority[b.signal] ?? 99) : 0)
+        || (Number(b.strength ?? 0) - Number(a.strength ?? 0)) || a.signal.localeCompare(b.signal))[0] ?? null;
+  const output = tickers.map((ticker) => {
+    const aBull = best(admdInput, ticker, bullishAdmd, true);
+    const aBear = best(admdInput, ticker, bearishAdmd, false);
+    const sBull = best(swingInput, ticker, bullishSwing, true);
+    const sBear = best(swingInput, ticker, bearishSwing, false);
+    const trendRow = trendMap.get(ticker);
+    let trend: CombinedCategory extends never ? never : "above_ma50" | "below_ma50" | "unknown" = "unknown";
+    let pointsTrend = 0;
+    if (trendRow && trendRow.close != null && trendRow.ma50 != null && Number.isFinite(trendRow.close) && Number.isFinite(trendRow.ma50) && trendRow.ma50 > 0) {
+      trend = trendRow.close > trendRow.ma50 ? "above_ma50" : "below_ma50";
+      if (trend === "above_ma50" && (aBull || sBull)) pointsTrend = 30;
+    }
+    const pointsA = aBull ? Math.max(0, Math.min(10, Number(aBull.strength ?? 0))) / 10 * 35 : 0;
+    const pointsS = sBull ? Math.max(0, Math.min(10, Number(sBull.strength ?? 0))) / 10 * 35 : 0;
+    const score = round1(pointsA + pointsS + pointsTrend);
+    const riskFlags: string[] = [];
+    if (aBear) riskFlags.push("ADMD_BEARISH");
+    if (sBear) riskFlags.push("SWING_BEARISH");
+    if (trend === "below_ma50") riskFlags.push("BELOW_MA50");
+    const hasBull = Boolean(aBull || sBull);
+    let category: CombinedCategory;
+    if (riskFlags.length && hasBull) category = "waspada";
+    else if (aBull?.signal === "Mark Up" && sBull?.signal === "Swing_Confirmed_Bullish") category = "konfirmasi_kuat";
+    else if (aBull && sBull) category = "konfirmasi_awal";
+    else if (hasBull) category = "pantau";
+    else category = "waspada";
+    const closeValue = trendRow?.close != null && Number.isFinite(trendRow.close)
+      ? trendRow.close : (sBull?.close ?? aBull?.close ?? sBear?.close ?? aBear?.close ?? null);
+    const reasons: string[] = [];
+    if (aBull) reasons.push(`ADMD ${aBull.signal} (${Number(aBull.strength ?? 0).toFixed(1)}/10)`);
+    if (sBull) reasons.push(`Swing ${sBull.signal} (${Number(sBull.strength ?? 0).toFixed(1)}/10)`);
+    if (aBear) reasons.push(`peringatan ADMD ${aBear.signal}`);
+    if (sBear) reasons.push(`peringatan Swing ${sBear.signal}`);
+    if (trend !== "unknown") reasons.push(`close ${trend === "above_ma50" ? "di atas" : "di bawah"} MA50`);
+    if (!reasons.length) reasons.push("Tidak ada sinyal bullish terkonfirmasi");
+    return {
+      ticker, rank: 0, category, score,
+      admdSignal: aBull?.signal ?? null, admdStrength: aBull?.strength ?? null,
+      swingSignal: sBull?.signal ?? null, swingStrength: sBull?.strength ?? null,
+      close: closeValue, stop: sBull?.stop_price ?? null, target: sBull?.target_price ?? null,
+      trend, riskFlags, reason: reasons.join("; "),
+    };
+  });
+  const order: Record<CombinedCategory, number> = { konfirmasi_kuat: 0, konfirmasi_awal: 1, pantau: 2, waspada: 3 };
+  output.sort((a,b) => order[a.category]-order[b.category] || b.score-a.score || a.ticker.localeCompare(b.ticker));
+  output.forEach((row,index) => { row.rank=index+1; });
+  return output;
+}
