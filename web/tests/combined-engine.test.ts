@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { detectAdmd, detectSwing, roundEven } from "../lib/combined-engine.ts";
+import { detectAdmd, detectSwing, roundEven, rankCombinedSignals } from "../lib/combined-engine.ts";
 
 function bars(count: number) {
   return Array.from({ length: count }, (_, i) => ({
@@ -99,4 +99,18 @@ test("shared Python/TypeScript Swing exit golden fixture", () => {
   assert.equal(actual.strength, fixture.expected_swing.strength);
   assert.equal(actual.stop ?? null, fixture.expected_swing.stop_price);
   assert.equal(actual.target ?? null, fixture.expected_swing.target_price);
+});
+
+test("shared Python/TypeScript combined ranking golden fixture", () => {
+  const fixturePath = fileURLToPath(new URL("../../tests/fixtures/combined_ranking_golden.json", import.meta.url));
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const rows = rankCombinedSignals(fixture.admd, fixture.swing, fixture.trend);
+  const actual = rows.map((row) => ({
+    ticker: row.ticker, rank: row.rank, category: row.category, score: row.score,
+    admd_signal: row.admdSignal, admd_strength: row.admdStrength,
+    swing_signal: row.swingSignal, swing_strength: row.swingStrength,
+    close: row.close, stop_price: row.stop, target_price: row.target,
+    trend_status: row.trend, risk_flags: row.riskFlags,
+  }));
+  assert.deepEqual(actual, fixture.expected);
 });
