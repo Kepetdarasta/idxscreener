@@ -51,16 +51,21 @@ test("zero-volume and malformed rows remain outside the engine contract", () => 
 test("shared Python/TypeScript ADMD golden fixture", () => {
   const fixturePath = fileURLToPath(new URL("../../tests/fixtures/combined_admd_golden.json", import.meta.url));
   const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
-    bars: Array<{ d: string; o: number; h: number; l: number; c: number; v: number }>;
+    bars: Array<{ date: string; open: number; high: number; low: number; close: number; volume: number }>;
     expected_admd: Record<string, number>;
     screening_date: string;
   };
+  // The JSON fixture uses descriptive OHLCV names; adapt explicitly to the pure engine's Bar contract.
   // Match the repository/SQL Policy A boundary: positive volume and valid candle geometry.
-  const eligible = fixture.bars.filter((bar) =>
-    bar.d <= fixture.screening_date &&
-    bar.v > 0 && bar.o > 0 && bar.h > 0 && bar.l > 0 && bar.c > 0 &&
-    bar.h >= bar.l && bar.h >= Math.max(bar.o, bar.c) && bar.l <= Math.min(bar.o, bar.c)
-  );
+  const eligible = fixture.bars
+    .filter((bar) =>
+      bar.date <= fixture.screening_date &&
+      bar.volume > 0 && bar.open > 0 && bar.high > 0 && bar.low > 0 && bar.close > 0 &&
+      bar.high >= bar.low && bar.high >= Math.max(bar.open, bar.close) && bar.low <= Math.min(bar.open, bar.close)
+    )
+    .map((bar) => ({
+      d: bar.date, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v: bar.volume,
+    }));
   assert.equal(eligible.at(-1)?.d, fixture.screening_date);
   assert.equal(eligible.length, fixture.bars.length - 2);
   const result = detectAdmd(eligible);
