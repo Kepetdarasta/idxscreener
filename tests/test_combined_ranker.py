@@ -3,9 +3,31 @@ import unittest
 import pandas as pd
 
 from src.signals.combined_ranker import rank_combined, run_combined
+import json
+from pathlib import Path
+
+RANKING_FIXTURE = Path(__file__).parent / 'fixtures' / 'combined_ranking_golden.json'
 
 
 class CombinedRankingTests(unittest.TestCase):
+    def test_shared_ranking_golden_fixture(self):
+        fixture = json.loads(RANKING_FIXTURE.read_text(encoding="utf-8"))
+        result = rank_combined(pd.DataFrame(fixture["admd"]), pd.DataFrame(fixture["swing"]), pd.DataFrame(fixture["trend"]))
+        actual = []
+        for _, row in result.iterrows():
+            actual.append({
+                "ticker": row["ticker"], "rank": int(row["rank"]), "category": row["category"],
+                "score": float(row["score"]), "admd_signal": row["admd_signal"],
+                "admd_strength": None if pd.isna(row["admd_strength"]) else float(row["admd_strength"]),
+                "swing_signal": row["swing_signal"],
+                "swing_strength": None if pd.isna(row["swing_strength"]) else float(row["swing_strength"]),
+                "close": None if pd.isna(row["close"]) else float(row["close"]),
+                "stop_price": None if pd.isna(row["stop_price"]) else float(row["stop_price"]),
+                "target_price": None if pd.isna(row["target_price"]) else float(row["target_price"]),
+                "trend_status": row["trend_status"], "risk_flags": row["risk_flags"],
+            })
+        self.assertEqual(actual, fixture["expected"])
+
     def test_empty_inputs_return_empty_schema(self):
         result = rank_combined(pd.DataFrame(), pd.DataFrame())
         self.assertTrue(result.empty)
