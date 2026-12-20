@@ -1,0 +1,220 @@
+{
+  "description": "Shared Python/TypeScript combined ranking parity fixture. Scores are heuristic priority scores, not probabilities or return forecasts.",
+  "admd": [
+    {
+      "ticker": "ACES",
+      "signal": "Akumulasi",
+      "strength": 9.3,
+      "close": 368
+    },
+    {
+      "ticker": "ABCD",
+      "signal": "Akumulasi",
+      "strength": 9.5,
+      "close": 100
+    },
+    {
+      "ticker": "ABCD",
+      "signal": "Mark Up",
+      "strength": 7.5,
+      "close": 100
+    },
+    {
+      "ticker": "XYZ",
+      "signal": "Akumulasi",
+      "strength": 9,
+      "close": 200
+    },
+    {
+      "ticker": "TST",
+      "signal": "Akumulasi",
+      "strength": 8,
+      "close": 90
+    },
+    {
+      "ticker": "BBB",
+      "signal": "Akumulasi",
+      "strength": 6,
+      "close": 20
+    }
+  ],
+  "swing": [
+    {
+      "ticker": "ACES",
+      "signal": "Swing_Early_Bullish",
+      "strength": 7,
+      "close": 368,
+      "stop_price": 350.86,
+      "target_price": 402.29
+    },
+    {
+      "ticker": "ABCD",
+      "signal": "Swing_Confirmed_Bullish",
+      "strength": 8,
+      "close": 100
+    },
+    {
+      "ticker": "XYZ",
+      "signal": "Swing_Early_Bullish",
+      "strength": 6,
+      "close": 200
+    },
+    {
+      "ticker": "XYZ",
+      "signal": "Swing_Exit_Warning",
+      "strength": 8,
+      "close": 200
+    },
+    {
+      "ticker": "TST",
+      "signal": "Swing_Early_Bullish",
+      "strength": 7,
+      "close": 90
+    },
+    {
+      "ticker": "BEAR",
+      "signal": "Swing_Exit_Warning",
+      "strength": 8,
+      "close": 50
+    },
+    {
+      "ticker": "AAA",
+      "signal": "Swing_Early_Bullish",
+      "strength": 9,
+      "close": 10
+    }
+  ],
+  "trend": [
+    {
+      "ticker": "ACES",
+      "close": 368,
+      "ma50": 360
+    },
+    {
+      "ticker": "TST",
+      "close": 90,
+      "ma50": 100
+    },
+    {
+      "ticker": "XYZ",
+      "close": 200,
+      "ma50": 190
+    },
+    {
+      "ticker": "BEAR",
+      "close": 50,
+      "ma50": 45
+    }
+  ],
+  "expected": [
+    {
+      "ticker": "ABCD",
+      "rank": 1,
+      "category": "konfirmasi_kuat",
+      "score": 54.2,
+      "admd_signal": "Mark Up",
+      "admd_strength": 7.5,
+      "swing_signal": "Swing_Confirmed_Bullish",
+      "swing_strength": 8,
+      "close": 100,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "unknown",
+      "risk_flags": []
+    },
+    {
+      "ticker": "ACES",
+      "rank": 2,
+      "category": "konfirmasi_awal",
+      "score": 87.1,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 9.3,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 7,
+      "close": 368,
+      "stop_price": 350.86,
+      "target_price": 402.29,
+      "trend_status": "above_ma50",
+      "risk_flags": []
+    },
+    {
+      "ticker": "TST",
+      "rank": 3,
+      "category": "waspada",
+      "score": 52.5,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 8,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 7,
+      "close": 90,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "below_ma50",
+      "risk_flags": [
+        "BELOW_MA50"
+      ]
+    },
+    {
+      "ticker": "XYZ",
+      "rank": 4,
+      "category": "waspada",
+      "score": 52.5,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 9,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 6,
+      "close": 200,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "above_ma50",
+      "risk_flags": [
+        "SWING_BEARISH"
+      ]
+    },
+    {
+      "ticker": "BEAR",
+      "rank": 5,
+      "category": "waspada",
+      "score": 0,
+      "admd_signal": null,
+      "admd_strength": null,
+      "swing_signal": null,
+      "swing_strength": null,
+      "close": 50,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "above_ma50",
+      "risk_flags": []
+    },
+    {
+      "ticker": "AAA",
+      "rank": 6,
+      "category": "pantau",
+      "score": 31.5,
+      "admd_signal": null,
+      "admd_strength": null,
+      "swing_signal": "Swing_Early_Bullish",
+      "swing_strength": 9,
+      "close": 10,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "unknown",
+      "risk_flags": []
+    },
+    {
+      "ticker": "BBB",
+      "rank": 7,
+      "category": "pantau",
+      "score": 21,
+      "admd_signal": "Akumulasi",
+      "admd_strength": 6,
+      "swing_signal": null,
+      "swing_strength": null,
+      "close": 20,
+      "stop_price": null,
+      "target_price": null,
+      "trend_status": "unknown",
+      "risk_flags": []
+    }
+  ]
+}
