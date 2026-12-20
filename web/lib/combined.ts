@@ -1,6 +1,7 @@
 import { sql } from "./db";
-import { CATEGORY_ORDER, detectAdmd, detectSwing, round1 } from "./combined-engine";
+import { CATEGORY_ORDER, detectAdmd, detectSwing, latestSignal, round1, sma } from "./combined-engine";
 import type { Bar, CombinedCategory, CombinedResult, CombinedRow } from "./combined-engine";
+export type { CombinedCategory } from "./combined-engine";
 
 type DbBar = {
   stock_code: string;
