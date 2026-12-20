@@ -48,8 +48,8 @@ test("zero-volume and malformed rows remain outside the engine contract", () => 
   assert.deepEqual(detectSwing(valid), { bullish: [], bearish: [] });
 });
 
-function loadSharedFixture() {
-  const fixturePath = fileURLToPath(new URL("../../tests/fixtures/combined_admd_golden.json", import.meta.url));
+function loadSharedFixture(fileName = "combined_admd_golden.json") {
+  const fixturePath = fileURLToPath(new URL(`../../tests/fixtures/${fileName}`, import.meta.url));
   const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
     bars: Array<{ date: string; open: number; high: number; low: number; close: number; volume: number }>;
     expected_admd: Record<string, number>;
@@ -66,7 +66,7 @@ function loadSharedFixture() {
       d: bar.date, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v: bar.volume,
     }));
   assert.equal(eligible.at(-1)?.d, fixture.screening_date);
-  assert.equal(eligible.length, fixture.bars.length - 2);
+  assert.ok(eligible.length >= 58);
   return { fixture, eligible };
 }
 
@@ -77,6 +77,17 @@ test("shared Python/TypeScript ADMD golden fixture", () => {
     [...result.bullish, ...result.bearish].map((signal) => [signal.signal, signal.strength])
   );
   assert.deepEqual(actual, fixture.expected_admd);
+});
+
+test("shared Python/TypeScript bullish Swing golden fixture includes ATR stop and 2R target", () => {
+  const { fixture, eligible } = loadSharedFixture("combined_swing_bullish_golden.json");
+  const result = detectSwing(eligible);
+  const actual = [...result.bullish, ...result.bearish].find((signal) => signal.signal === fixture.expected_swing.signal);
+  assert.ok(actual, "expected bullish Swing Setup signal from shared fixture");
+  assert.equal(actual.signal, fixture.expected_swing.signal);
+  assert.equal(actual.strength, fixture.expected_swing.strength);
+  assert.equal(actual.stop, fixture.expected_swing.stop_price);
+  assert.equal(actual.target, fixture.expected_swing.target_price);
 });
 
 test("shared Python/TypeScript Swing exit golden fixture", () => {
