@@ -214,7 +214,9 @@
       "stop_price": null,
       "target_price": null,
       "trend_status": "above_ma50",
-      "risk_flags": []
+      "risk_flags": [
+        "SWING_BEARISH"
+      ]
     }
   ]
 }
