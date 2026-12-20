@@ -1,0 +1,39 @@
+import json
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+from src.data.ohlcv_repository import build_indicator_sessions
+from src.signals import distribution, markdown
+
+FIXTURE = Path(__file__).parent / "fixtures" / "combined_admd_golden.json"
+
+
+class CombinedAdmdGoldenFixtureTests(unittest.TestCase):
+    def test_shared_fixture_matches_expected_admd_signals_and_strength(self):
+        fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        frame = pd.DataFrame(
+            [{
+                "Open": row["open"], "High": row["high"], "Low": row["low"],
+                "Close": row["close"], "Volume": row["volume"],
+            } for row in fixture["bars"]],
+            index=pd.to_datetime([row["date"] for row in fixture["bars"]]),
+        )
+        eligible = build_indicator_sessions({fixture["ticker"]: frame}, fixture["screening_date"])
+        self.assertIn(fixture["ticker"], eligible)
+        self.assertEqual(eligible[fixture["ticker"]].index[-1].strftime("%Y-%m-%d"), fixture["screening_date"])
+        self.assertNotIn(pd.Timestamp(fixture["bars"][20]["date"]), eligible[fixture["ticker"]].index)
+        self.assertNotIn(pd.Timestamp(fixture["bars"][30]["date"]), eligible[fixture["ticker"]].index)
+
+        signals = {}
+        for detector in (distribution.detect, markdown.detect):
+            result = detector(eligible)
+            for _, row in result.iterrows():
+                signals[row["signal"]] = float(row["strength"])
+
+        self.assertEqual(signals, fixture["expected_admd"])
+
+
+if __name__ == "__main__":
+    unittest.main()
