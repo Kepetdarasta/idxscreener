@@ -39,7 +39,7 @@ export const roundEven = (value: number, digits = 1) => {
   const scaled = value * factor;
   const lower = Math.floor(scaled);
   const fraction = scaled - lower;
-  const isTie = Math.abs(fraction - 0.5) <= 1e-9;
+  const isTie = fraction === 0.5;
   const rounded = isTie
     ? (lower % 2 === 0 ? lower : lower + 1)
     : Math.round(scaled);
