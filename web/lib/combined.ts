@@ -1,6 +1,6 @@
 import { sql } from "./db";
-import { CATEGORY_ORDER, detectAdmd, detectSwing, latestSignal, round1, sma } from "./combined-engine";
-import type { Bar, CombinedCategory, CombinedResult, CombinedRow } from "./combined-engine";
+import { detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
+import type { Bar, CombinedCategory, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
 export type { CombinedCategory } from "./combined-engine";
 
 type DbBar = {
@@ -15,7 +15,6 @@ type DbBar = {
   c: number;
   v: number;
 };
-
 
 export async function getCombinedRanking(): Promise<CombinedResult> {
   const records = await sql`
@@ -53,55 +52,57 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     group.bars.push({ d: row.d, o: Number(row.o), h: Number(row.h), l: Number(row.l), c: Number(row.c), v: Number(row.v) });
     grouped.set(row.stock_code, group);
   }
+
   const asOfDate = records[0].as_of_date;
   const eligible = [...grouped.entries()].filter(([, value]) => value.bars[value.bars.length - 1]?.d === asOfDate);
-  const rows: CombinedRow[] = [];
+  const admdInputs: CombinedSignalInput[] = [];
+  const swingInputs: CombinedSignalInput[] = [];
+  const trendInputs: CombinedTrendInput[] = [];
 
   for (const [ticker, stock] of eligible) {
     const bars = stock.bars;
-    const admd = detectAdmd(bars), swing = detectSwing(bars);
-    const admdBull = latestSignal(admd.bullish, ["Mark Up", "Akumulasi"]);
-    const admdBear = latestSignal(admd.bearish, []);
-    const swingBull = latestSignal(swing.bullish, ["Swing_Confirmed_Bullish", "Swing_Early_Bullish", "MA_Golden_Cross", "MACD_Bullish_Cross"]);
-    const swingBear = latestSignal(swing.bearish, []);
-    if (!admdBull && !admdBear && !swingBull && !swingBear) continue;
-    const trendMa = sma(bars.map((b) => b.c), 50).at(-1);
-    const trend = typeof trendMa === "number" && Number.isFinite(trendMa) ? (bars[bars.length - 1].c > trendMa ? "above_ma50" : "below_ma50") : "unknown";
-    const pointsAdmd = admdBull ? Math.max(0, Math.min(10, admdBull.strength)) / 10 * 35 : 0;
-    const pointsSwing = swingBull ? Math.max(0, Math.min(10, swingBull.strength)) / 10 * 35 : 0;
-    const pointsTrend = trend === "above_ma50" && (admdBull || swingBull) ? 30 : 0;
-    const score = round1(pointsAdmd + pointsSwing + pointsTrend);
-    const riskFlags: string[] = [];
-    if (admdBear) riskFlags.push("ADMD_BEARISH");
-    if (swingBear) riskFlags.push("SWING_BEARISH");
-    if (trend === "below_ma50") riskFlags.push("BELOW_MA50");
-
-    const hasBull = Boolean(admdBull || swingBull);
-    let category: CombinedCategory;
-    if (riskFlags.length && hasBull) category = "waspada";
-    else if (admdBull?.signal === "Mark Up" && swingBull?.signal === "Swing_Confirmed_Bullish") category = "konfirmasi_kuat";
-    else if (admdBull && swingBull) category = "konfirmasi_awal";
-    else if (hasBull) category = "pantau";
-    else category = "waspada";
-
-    const reasons: string[] = [];
-    if (admdBull) reasons.push(`ADMD ${admdBull.signal} (${admdBull.strength.toFixed(1)}/10)`);
-    if (swingBull) reasons.push(`Swing ${swingBull.signal} (${swingBull.strength.toFixed(1)}/10)`);
-    if (admdBear) reasons.push(`peringatan ADMD ${admdBear.signal}`);
-    if (swingBear) reasons.push(`peringatan Swing ${swingBear.signal}`);
-    if (trend !== "unknown") reasons.push(`close di ${trend === "above_ma50" ? "atas" : "bawah"} MA50`);
-    if (!reasons.length) reasons.push("Tidak ada sinyal bullish terkonfirmasi");
-
-    rows.push({
-      ticker, name: stock.name, sector: stock.sector, rank: 0, category, score,
-      admdSignal: admdBull?.signal ?? null, admdStrength: admdBull?.strength ?? null,
-      swingSignal: swingBull?.signal ?? null, swingStrength: swingBull?.strength ?? null,
-      close: bars[bars.length - 1].c, stop: swingBull?.stop ?? null, target: swingBull?.target ?? null,
-      trend, riskFlags, reason: reasons.join("; "),
+    const admd = detectAdmd(bars);
+    const swing = detectSwing(bars);
+    for (const signal of [...admd.bullish, ...admd.bearish]) {
+      admdInputs.push({ ticker, signal: signal.signal, strength: signal.strength, close: signal.close });
+    }
+    for (const signal of [...swing.bullish, ...swing.bearish]) {
+      swingInputs.push({
+        ticker, signal: signal.signal, strength: signal.strength, close: signal.close,
+        stop_price: signal.stop ?? null, target_price: signal.target ?? null,
+      });
+    }
+    const trendMa = sma(bars.map((bar) => bar.c), 50).at(-1);
+    trendInputs.push({
+      ticker,
+      close: bars[bars.length - 1].c,
+      ma50: typeof trendMa === "number" && Number.isFinite(trendMa) ? trendMa : null,
     });
   }
 
-  rows.sort((a, b) => CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category] || b.score - a.score || a.ticker.localeCompare(b.ticker));
-  rows.forEach((row, index) => { row.rank = index + 1; });
+  const ranked = rankCombinedSignals(admdInputs, swingInputs, trendInputs);
+  const rows: CombinedRow[] = ranked.map((row) => {
+    const stock = grouped.get(row.ticker);
+    if (!stock) throw new Error(`Combined ranking returned unknown ticker: ${row.ticker}`);
+    return {
+      ticker: row.ticker,
+      name: stock.name,
+      sector: stock.sector,
+      rank: row.rank,
+      category: row.category as CombinedCategory,
+      score: row.score,
+      admdSignal: row.admdSignal,
+      admdStrength: row.admdStrength,
+      swingSignal: row.swingSignal,
+      swingStrength: row.swingStrength,
+      close: row.close ?? stock.bars[stock.bars.length - 1].c,
+      stop: row.stop,
+      target: row.target,
+      trend: row.trend,
+      riskFlags: row.riskFlags,
+      reason: row.reason,
+    };
+  });
+
   return { asOfDate, loadedTickers: grouped.size, eligibleTickers: eligible.length, rows };
 }
