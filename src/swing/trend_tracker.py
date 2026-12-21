@@ -118,8 +118,13 @@ def track_all(ohlcv: Dict[str, pd.DataFrame]) -> List[dict]:
         try:
             res = track(df["Close"], **p)
         except Exception as e:
-            logger.warning(f"Tracker {ticker}: dilewati — {e}")
-            continue
+            # track_all feeds a full-table replacement. Skipping one ticker would
+            # make the recomputed result incomplete and could erase its prior rows.
+            logger.exception("Tracker %s gagal; batalkan seluruh rekalkulasi.", ticker)
+            raise RuntimeError(
+                f"Swing tracker gagal untuk {str(ticker).upper()}; "
+                "swing_trades tidak boleh diganti dengan hasil parsial."
+            ) from e
         for r in res["closed"] + ([res["current"]] if res["current"] else []):
             out.append({"ticker": str(ticker).upper(), **r})
     return out
