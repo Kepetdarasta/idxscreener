@@ -21,6 +21,7 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import pandas as pd
 import psycopg2
@@ -50,27 +51,52 @@ logger = logging.getLogger(__name__)
 # KONEKSI DATABASE
 # =============================================================================
 
+STAGING_WRITER_HOST = "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech"
+STAGING_WRITER_USER = "neondb_owner"
+STAGING_DATABASE_NAME = "neondb"
+
+
 def get_conn():
-    """Connect only to explicitly selected Neon STAGING; never fall back to production."""
+    """Connect only to the pinned Neon STAGING writer endpoint and role."""
     target = os.getenv("IDX_ETL_TARGET", "").strip().upper()
     if target != "STAGING":
         raise EnvironmentError(
             "ETL diblokir: set IDX_ETL_TARGET=STAGING untuk mengizinkan koneksi staging."
         )
+
     url = os.getenv("STAGING_DATABASE_URL")
     if not url:
         raise EnvironmentError(
             "ETL diblokir: STAGING_DATABASE_URL tidak ditemukan. DATABASE_URL tidak digunakan."
         )
+
+    # Reject wrong targets before opening a network connection.
+    parsed = urlparse(url)
+    if parsed.scheme not in ("postgres", "postgresql"):
+        raise EnvironmentError("ETL diblokir: STAGING_DATABASE_URL harus berupa URL PostgreSQL.")
+    if (parsed.hostname or "").lower() != STAGING_WRITER_HOST:
+        raise EnvironmentError("ETL diblokir: hostname bukan endpoint Neon STAGING yang diizinkan.")
+    if parsed.username != STAGING_WRITER_USER:
+        raise EnvironmentError("ETL diblokir: username bukan role writer STAGING yang diizinkan.")
+    if parsed.path.lstrip("/").split("?", 1)[0] != STAGING_DATABASE_NAME:
+        raise EnvironmentError("ETL diblokir: database pada URL harus neondb.")
+
     conn = psycopg2.connect(url)
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT current_database()")
-            database_name = cur.fetchone()[0]
-        if database_name != "neondb":
+            cur.execute("SELECT current_database(), current_user")
+            database_name, current_user = cur.fetchone()
+
+        connected_host = (getattr(getattr(conn, "info", None), "host", None) or "").lower()
+        if database_name != STAGING_DATABASE_NAME:
             raise EnvironmentError(
-                f"ETL diblokir: database target harus neondb (STAGING), ditemukan {database_name!r}."
+                f"ETL diblokir: database target harus {STAGING_DATABASE_NAME} (STAGING), "
+                f"ditemukan {database_name!r}."
             )
+        if current_user != STAGING_WRITER_USER:
+            raise EnvironmentError("ETL diblokir: current_user bukan role writer STAGING yang diizinkan.")
+        if connected_host != STAGING_WRITER_HOST:
+            raise EnvironmentError("ETL diblokir: host koneksi aktif bukan endpoint Neon STAGING yang diizinkan.")
         return conn
     except Exception:
         conn.close()
