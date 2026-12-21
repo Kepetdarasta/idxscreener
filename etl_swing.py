@@ -76,7 +76,7 @@ def save_swing_trades(conn, rows: list, as_of: date) -> int:
     return len(tuples)
 
 
-def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
+def update_trend_tracker(conn, tickers: list, trade_date: date) -> Optional[int]:
     """Lacak posisi MA5/MA20 + MACD dari histori panjang (SWING_TRACK_PERIOD) s.d. trade_date."""
     from src.data.ohlcv_repository import fetch_ohlcv_batch, get_eligible_bars
     from src.swing.trend_tracker import track_all
@@ -95,7 +95,7 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
             "swing_trades dibiarkan apa adanya.",
             trade_date,
         )
-        return 0
+        return None
 
     # save_swing_trades performs a full-table replacement. Do not replace a
     # two-year tracker with a partial universe or shorter Neon history: that
@@ -122,7 +122,7 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
             len(missing_codes), len(short_history), minimum,
             missing_sample, short_sample,
         )
-        return 0
+        return None
 
     logger.info(
         "Tracker source=%s; tickers=%d; eligible=%d; minimum_sessions=%d",
@@ -171,17 +171,32 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
         df = run_swing(tickers, as_of_date=trade_date, ohlcv=ohlcv)
         n = save_swing_signals(conn, df, trade_date)
 
-        # Pelacak posisi (tahan sampai MA cross down + MACD dead cross) — kegagalan tidak membatalkan sinyal harian
+        # Tracker adalah tahap terpisah: kegagalannya tidak membatalkan sinyal
+        # harian yang sudah di-commit, tetapi harus tercermin sebagai partial.
+        tracker_error = None
         try:
             n_pos = update_trend_tracker(conn, tickers, trade_date)
-            logger.info(f"Tracker posisi swing: {n_pos} baris")
+            if n_pos is None:
+                tracker_error = (
+                    "Tracker posisi tidak diperbarui karena data STAGING tidak "
+                    "memenuhi gate; tabel swing_trades dipertahankan."
+                )
+                logger.warning(tracker_error)
+            else:
+                logger.info(f"Tracker posisi swing: {n_pos} baris")
         except Exception as e:
             conn.rollback()
-            logger.warning(f"Tracker posisi swing dilewati: {e}")
+            tracker_error = f"Tracker posisi swing gagal: {str(e)[:400]}"
+            logger.warning(tracker_error, exc_info=True)
 
-        log_etl_run(conn, trade_date, PROCESS_NAME, "success",
-                    total=len(ohlcv), success=n, started_at=started_at)
-        logger.info(f"ETL SWING SELESAI — {trade_date}: {n} sinyal dari {len(ohlcv)} saham")
+        run_status = "partial" if tracker_error else "success"
+        log_etl_run(conn, trade_date, PROCESS_NAME, run_status,
+                    total=len(ohlcv), success=n, error=tracker_error,
+                    started_at=started_at)
+        logger.info(
+            "ETL SWING SELESAI — %s: %s, %s sinyal dari %s saham",
+            trade_date, run_status, n, len(ohlcv),
+        )
         return True
 
     except Exception as e:
