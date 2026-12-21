@@ -77,6 +77,22 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         track.assert_called_once()
         save.assert_called_once_with(conn, expected_rows, trade_date)
 
+    def test_empty_tracker_result_does_not_clear_existing_table(self):
+        trade_date = date(2026, 12, 16)
+        batch = make_batch(420, trade_date)
+        conn = object()
+        with (
+            patch("src.data.ohlcv_repository.fetch_ohlcv_batch", return_value=batch),
+            patch("config.SWING_TRACK_MIN_SESSIONS", 400),
+            patch("src.swing.trend_tracker.track_all", return_value=[]) as track,
+            patch.object(etl_swing, "save_swing_trades") as save,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "menghasilkan 0 baris"):
+                etl_swing.update_trend_tracker(conn, ["AALI"], trade_date)
+
+        track.assert_called_once()
+        save.assert_not_called()
+
     def test_track_all_raises_instead_of_skipping_failed_ticker(self):
         frame = pd.DataFrame(
             {"Close": [10.0, 11.0]},
