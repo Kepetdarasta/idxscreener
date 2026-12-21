@@ -1,9 +1,13 @@
-# =============================================================================
-# src/data_fetcher/yfinance_fetcher.py
-# Download data OHLCV saham IDX dari Yahoo Finance via yfinance
-# =============================================================================
+"""Yahoo Finance OHLCV downloader.
+
+The legacy ADMD API remains compatible. Historical downloads use a separate,
+raw-only path and never read/write the ADMD processed cache.
+"""
+from __future__ import annotations
 
 import logging
+import re
+import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -11,16 +15,55 @@ from typing import Dict, List, Optional
 import pandas as pd
 import yfinance as yf
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 
 logger = logging.getLogger(__name__)
+OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 
 
-# =============================================================================
-# FUNGSI PUBLIK
-# =============================================================================
+def _normalize_tickers(tickers: List[str]) -> List[str]:
+    return list(dict.fromkeys(str(t).strip().upper() for t in (tickers or []) if str(t).strip()))
+
+
+def _period_start(period: str, today=None):
+    """Best-effort calendar start for yfinance periods; None means unknown."""
+    now = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    value = str(period or "").strip().lower()
+    if value == "ytd":
+        return pd.Timestamp(year=now.year, month=1, day=1)
+    match = re.fullmatch(r"(\d+)(d|mo|y)", value)
+    if not match:
+        return None
+    amount, unit = int(match.group(1)), match.group(2)
+    if unit == "d":
+        return now - pd.Timedelta(days=amount)
+    if unit == "mo":
+        return now - pd.DateOffset(months=amount)
+    return now - pd.DateOffset(years=amount)
+
+
+def _cache_is_usable(frame: pd.DataFrame, period: str, today=None) -> bool:
+    """Reject cache files that cannot cover the requested period or are stale."""
+    if frame is None or frame.empty or not isinstance(frame.index, pd.DatetimeIndex):
+        return False
+    start = _period_start(period, today=today)
+    if start is None:
+        return False
+    dates = pd.to_datetime(frame.index).normalize()
+    # Allow five calendar days for holidays and provider boundary differences.
+    if dates.min().tz is not None:
+        start = start.tz_localize(dates.min().tz)
+    if dates.min() > start + pd.Timedelta(days=5):
+        return False
+    latest = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    last = dates.max()
+    if latest.tzinfo is not None and last.tzinfo is None:
+        latest = latest.tz_localize(None)
+    elif latest.tzinfo is None and last.tzinfo is not None:
+        latest = latest.tz_localize(last.tz)
+    return last >= latest - pd.Timedelta(days=7)
+
 
 def fetch_ohlcv(
     tickers: List[str],
@@ -28,53 +71,23 @@ def fetch_ohlcv(
     interval: str = cfg.YFINANCE_INTERVAL,
     use_cache: bool = True,
 ) -> Dict[str, pd.DataFrame]:
-    """
-    Download data OHLCV untuk list ticker IDX.
+    """Legacy ADMD fetcher; returns OHLCV plus derived ADMD feature columns."""
+    codes = _normalize_tickers(tickers)
+    if not codes:
+        return {}
 
-    Parameters
-    ----------
-    tickers   : list ticker tanpa suffix, contoh ["BBCA", "TLKM"]
-    period    : periode yfinance, contoh "30d", "60d", "1y"
-    interval  : "1d" harian (default)
-    use_cache : True = baca cache dulu, download hanya yang belum ada
+    cached = _load_cache() if use_cache else {}
+    usable = {t: cached[t] for t in codes if t in cached and _cache_is_usable(cached[t], period)}
+    stale_or_missing = [t for t in codes if t not in usable]
 
-    Returns
-    -------
-    dict { ticker: DataFrame } — kolom:
-        Open, High, Low, Close, Volume,
-        return_1d, change_3d, change_5d,
-        vol_avg20, vol_ratio, high_5d
-    """
-    # >>> FIX: OHLCV_CACHE_PATH nunjuk ke satu file tunggal yang tidak pernah
-    # ditulis — cache aslinya disimpan per-ticker (lihat _save_cache/_load_cache).
-    # Cek yang benar: folder cache ada DAN minimal 1 file parquet di dalamnya.
-    cache_available = (
-        cfg.DATA_PROCESSED_DIR.exists()
-        and any(cfg.DATA_PROCESSED_DIR.glob("*.parquet"))
-    )
+    if stale_or_missing:
+        fresh = _download_batch(stale_or_missing, period, interval)
+        if use_cache and fresh:
+            _save_cache(fresh)
+        # Do not silently fall back to stale cached data when a refresh fails.
+        usable.update(fresh)
 
-    if use_cache and cache_available:
-        cached  = _load_cache()
-        missing = [t for t in tickers if t not in cached]
-
-        if not missing:
-            logger.info(f"Cache hit semua {len(tickers)} ticker.")
-            return {t: cached[t] for t in tickers}
-
-        logger.info(
-            f"Cache hit {len(tickers)-len(missing)} ticker, "
-            f"download {len(missing)} ticker baru: {missing}"
-        )
-        fresh  = _download_batch(missing, period, interval)
-        merged = {**cached, **fresh}
-        _save_cache(merged)
-        return {t: merged[t] for t in tickers if t in merged}
-
-    # Tidak pakai cache — download semua
-    data = _download_batch(tickers, period, interval)
-    if use_cache:
-        _save_cache(data)
-    return data
+    return {t: usable[t] for t in codes if t in usable}
 
 
 def fetch_single(
@@ -82,266 +95,224 @@ def fetch_single(
     period: str = cfg.YFINANCE_PERIOD,
     interval: str = cfg.YFINANCE_INTERVAL,
 ) -> Optional[pd.DataFrame]:
-    """
-    Download satu ticker. Return None jika gagal.
-
-    Contoh
-    ------
-    df = fetch_single("BBCA", period="90d")
-    print(df.tail())
-    """
-    result = _download_batch([ticker], period, interval)
-    return result.get(ticker)
+    result = _download_batch([str(ticker).strip().upper()], period, interval)
+    return result.get(str(ticker).strip().upper())
 
 
 def refresh_cache(tickers: List[str] = None) -> Dict[str, pd.DataFrame]:
-    """
-    Paksa download ulang semua ticker dan timpa cache lama.
-    Dipanggil oleh scheduler (GitHub Actions / APScheduler) tiap hari.
-    """
-    tickers = tickers or cfg.DEFAULT_UNIVERSE
-    logger.info(f"Refresh cache: {len(tickers)} ticker...")
+    tickers = _normalize_tickers(tickers or cfg.DEFAULT_UNIVERSE)
+    logger.info("Refresh cache: %s ticker...", len(tickers))
     data = _download_batch(tickers, cfg.YFINANCE_PERIOD, cfg.YFINANCE_INTERVAL)
-    _save_cache(data)
-    logger.info(f"Cache diperbarui — {len(data)} ticker berhasil.")
+    if data:
+        _save_cache(data)
+    logger.info("Cache diperbarui — %s ticker berhasil.", len(data))
     return data
 
 
 def get_latest_price(tickers: List[str]) -> pd.DataFrame:
-    """
-    Return satu baris terakhir per ticker (harga & volume hari ini).
-    Berguna untuk dashboard real-time Fase 2.
-
-    Returns
-    -------
-    DataFrame index=ticker, kolom: Close, Volume, return_1d, vol_ratio
-    """
     data = fetch_ohlcv(tickers, use_cache=True)
     rows = []
-    for ticker, df in data.items():
-        if df.empty:
+    for ticker, frame in data.items():
+        if frame.empty:
             continue
-        last = df.iloc[-1]
+        last = frame.iloc[-1]
         rows.append({
-            "ticker"   : ticker,
-            "close"    : round(last["Close"], 0),
-            "volume"   : int(last["Volume"]),
+            "ticker": ticker,
+            "close": round(last["Close"], 0),
+            "volume": int(last["Volume"]),
             "return_1d": round(last.get("return_1d", 0) * 100, 2),
             "vol_ratio": round(last.get("vol_ratio", 1), 2),
-            "date"     : df.index[-1].date(),
+            "date": frame.index[-1].date(),
         })
-    return pd.DataFrame(rows).set_index("ticker")
+    return pd.DataFrame(rows).set_index("ticker") if rows else pd.DataFrame(
+        columns=["close", "volume", "return_1d", "vol_ratio", "date"]
+    ).rename_axis("ticker")
 
 
-# =============================================================================
-# INTERNAL — DOWNLOAD & BATCH
-# =============================================================================
-
-def _download_batch(
+def download_history(
     tickers: List[str],
-    period: str,
-    interval: str,
+    start_date,
+    end_date,
+    interval: str = "1d",
 ) -> Dict[str, pd.DataFrame]:
+    """Download raw adjusted OHLCV for [start_date, end_date), without cache/features.
+
+    Zero-volume and structurally invalid rows are retained for later audit.
+    Yahoo's end_date is exclusive. This function performs no database writes.
     """
-    Download dalam batch kecil untuk menghindari rate limit Yahoo Finance.
-    Batch size diatur di config: YFINANCE_BATCH_SIZE (default 20).
-    Jeda 1 detik antar batch.
-    """
+    codes = _normalize_tickers(tickers)
+    if not codes:
+        return {}
+    start = pd.Timestamp(start_date)
+    end = pd.Timestamp(end_date)
+    if start.tzinfo is not None or end.tzinfo is not None:
+        raise ValueError("start_date and end_date must be timezone-naive dates")
+    if start >= end:
+        raise ValueError("start_date must be earlier than end_date")
+    return _download_history_batch(codes, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"), interval)
+
+
+def _download_history_batch(
+    tickers: List[str], start_date: str, end_date: str, interval: str
+) -> Dict[str, pd.DataFrame]:
     result: Dict[str, pd.DataFrame] = {}
+    size = max(1, int(cfg.YFINANCE_BATCH_SIZE))
+    batches = [tickers[i:i + size] for i in range(0, len(tickers), size)]
 
-    batches = [
-        tickers[i : i + cfg.YFINANCE_BATCH_SIZE]
-        for i in range(0, len(tickers), cfg.YFINANCE_BATCH_SIZE)
-    ]
-
-    for idx, batch in enumerate(batches):
-        batch_jk = [t + cfg.YFINANCE_SUFFIX for t in batch]
-        logger.info(f"Batch {idx+1}/{len(batches)}: {batch}")
-
+    for batch_no, batch in enumerate(batches, start=1):
+        symbols = [ticker + cfg.YFINANCE_SUFFIX for ticker in batch]
+        logger.info("Historical batch %s/%s: %s", batch_no, len(batches), batch)
         try:
-            if len(batch_jk) == 1:
-                # Single ticker — yfinance return format berbeda (tanpa level ticker)
-                raw = yf.download(
-                    batch_jk[0],
-                    period=period,
-                    interval=interval,
-                    auto_adjust=True,
-                    progress=False,
-                )
-                if not raw.empty:
-                    df = _process_df(raw)
-                    if df is not None:
-                        result[batch[0]] = df
-                else:
-                    logger.warning(f"{batch[0]}: data kosong dari Yahoo")
-
-            else:
-                # Multi ticker — hasil digroup per ticker
-                raw = yf.download(
-                    batch_jk,
-                    period=period,
-                    interval=interval,
-                    auto_adjust=True,
-                    group_by="ticker",
-                    progress=False,
-                )
-
-                for ticker, ticker_jk in zip(batch, batch_jk):
-                    try:
-                        # Akses kolom per ticker
-                        df_raw = raw[ticker_jk][
-                            ["Open", "High", "Low", "Close", "Volume"]
-                        ].copy()
-                        df_raw = df_raw.dropna(subset=["Close"])
-
-                        if df_raw.empty:
-                            logger.warning(f"{ticker}: data kosong")
+            raw = yf.download(
+                symbols[0] if len(symbols) == 1 else symbols,
+                start=start_date,
+                end=end_date,
+                interval=interval,
+                auto_adjust=True,
+                group_by="ticker",
+                progress=False,
+                threads=False,
+            )
+            if raw is None or raw.empty:
+                logger.warning("Historical batch %s returned no rows", batch_no)
+                continue
+            for ticker, symbol in zip(batch, symbols):
+                try:
+                    if len(symbols) == 1:
+                        frame = raw.copy()
+                    elif isinstance(raw.columns, pd.MultiIndex):
+                        if symbol not in raw.columns.get_level_values(0):
+                            logger.warning("%s missing from Yahoo response", ticker)
                             continue
-
-                        df = _process_df(df_raw)
-                        if df is not None:
-                            result[ticker] = df
-
-                    except KeyError:
-                        logger.warning(f"{ticker}: ticker tidak ditemukan di Yahoo Finance")
-                    except Exception as e:
-                        logger.warning(f"{ticker}: gagal parse — {e}")
-
-        except Exception as e:
-            logger.error(f"Batch {idx+1} error: {e}")
-
-        # Jeda antar batch (kecuali batch terakhir)
-        if idx < len(batches) - 1:
+                        frame = raw[symbol].copy()
+                    else:
+                        logger.warning("Unexpected Yahoo column layout for batch %s", batch_no)
+                        continue
+                    normalized = _normalize_raw_frame(frame)
+                    if normalized is not None and not normalized.empty:
+                        result[ticker] = normalized
+                    else:
+                        logger.warning("%s returned no usable raw OHLCV rows", ticker)
+                except Exception:
+                    logger.exception("Failed parsing historical response for %s", ticker)
+        except Exception:
+            logger.exception("Historical Yahoo batch %s failed: %s", batch_no, batch)
+        if batch_no < len(batches):
             time.sleep(1)
 
-    logger.info(f"Download selesai: {len(result)}/{len(tickers)} ticker berhasil.")
+    logger.info("Historical download complete: %s/%s tickers", len(result), len(tickers))
     return result
 
 
-# =============================================================================
-# INTERNAL — PROSES & FEATURE ENGINEERING
-# =============================================================================
+def _normalize_raw_frame(frame: pd.DataFrame) -> Optional[pd.DataFrame]:
+    """Select and type OHLCV only; do not drop zero-volume or invalid rows."""
+    if frame is None or frame.empty:
+        return None
+    if isinstance(frame.columns, pd.MultiIndex):
+        return None
+    missing = [column for column in OHLCV_COLUMNS if column not in frame.columns]
+    if missing:
+        raise ValueError("Yahoo response missing OHLCV columns: " + ", ".join(missing))
+    out = frame[OHLCV_COLUMNS].copy()
+    out.index = pd.to_datetime(out.index)
+    out.index.name = "Date"
+    for column in OHLCV_COLUMNS:
+        out[column] = pd.to_numeric(out[column], errors="coerce")
+    # Remove only fully empty provider rows. Keep zero volume and partial/invalid
+    # OHLC rows so the downstream quality report can account for them.
+    out = out.dropna(how="all", subset=OHLCV_COLUMNS).sort_index()
+    return out
+
+
+def _download_batch(tickers: List[str], period: str, interval: str) -> Dict[str, pd.DataFrame]:
+    """Legacy feature-engineered batch downloader."""
+    result: Dict[str, pd.DataFrame] = {}
+    codes = _normalize_tickers(tickers)
+    size = max(1, int(cfg.YFINANCE_BATCH_SIZE))
+    batches = [codes[i:i + size] for i in range(0, len(codes), size)]
+
+    for batch_no, batch in enumerate(batches, start=1):
+        symbols = [ticker + cfg.YFINANCE_SUFFIX for ticker in batch]
+        logger.info("Batch %s/%s: %s", batch_no, len(batches), batch)
+        try:
+            raw = yf.download(
+                symbols[0] if len(symbols) == 1 else symbols,
+                period=period,
+                interval=interval,
+                auto_adjust=True,
+                group_by="ticker",
+                progress=False,
+                threads=False,
+            )
+            if raw is None or raw.empty:
+                continue
+            for ticker, symbol in zip(batch, symbols):
+                try:
+                    frame = raw.copy() if len(symbols) == 1 else raw[symbol].copy()
+                    processed = _process_df(frame)
+                    if processed is not None:
+                        result[ticker] = processed
+                except (KeyError, TypeError, ValueError):
+                    logger.warning("%s missing or invalid in Yahoo response", ticker, exc_info=True)
+                except Exception:
+                    logger.exception("%s failed to parse Yahoo response", ticker)
+        except Exception:
+            logger.exception("Yahoo batch %s failed: %s", batch_no, batch)
+        if batch_no < len(batches):
+            time.sleep(1)
+    logger.info("Download selesai: %s/%s ticker berhasil.", len(result), len(codes))
+    return result
+
 
 def _process_df(df: pd.DataFrame) -> Optional[pd.DataFrame]:
-    """
-    Normalisasi DataFrame dan tambahkan kolom turunan untuk sinyal ADMD.
-
-    Kolom yang ditambahkan
-    ----------------------
-    return_1d  : persen perubahan harga 1 hari
-    change_3d  : persen perubahan harga 3 hari (untuk Mark Down)
-    change_5d  : persen perubahan harga 5 hari (untuk Akumulasi/Distribusi)
-    vol_avg20  : rata-rata volume 20 hari
-    vol_ratio  : volume hari ini / vol_avg20 (>1.5 = spike)
-    high_5d    : highest High dalam 5 hari (untuk deteksi breakout Mark Up)
-    """
+    """Legacy ADMD feature engineering; historical raw path does not call this."""
     try:
-        df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
-        df = df.dropna(subset=["Close"])
-
-        if len(df) < 5:
+        out = _normalize_raw_frame(df)
+        if out is None:
             return None
-
-        df.index     = pd.to_datetime(df.index)
-        df.index.name = "Date"
-
-        # Pastikan tipe numerik
-        for col in ["Open", "High", "Low", "Close", "Volume"]:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
-        df = df.dropna(subset=["Close", "Volume"])
-
-        # --- Return & perubahan harga ---
-        df["return_1d"] = df["Close"].pct_change()
-        df["change_3d"] = df["Close"].pct_change(3)
-        df["change_5d"] = df["Close"].pct_change(5)
-
-        # --- Volume ---
-        df["vol_avg20"] = df["Volume"].rolling(20, min_periods=5).mean()
-        df["vol_ratio"] = df["Volume"] / df["vol_avg20"]
-
-        # --- Breakout reference ---
-        # high_5d: High tertinggi dalam 5 hari terakhir
-        # Pakai shift(1) supaya tidak include hari ini (untuk deteksi breakout)
-        df["high_5d"] = df["High"].shift(1).rolling(5, min_periods=3).max()
-
-        return df
-
-    except Exception as e:
-        logger.warning(f"_process_df error: {e}")
+        out = out.dropna(subset=["Close", "Volume"])
+        if len(out) < 5:
+            return None
+        out["return_1d"] = out["Close"].pct_change()
+        out["change_3d"] = out["Close"].pct_change(3)
+        out["change_5d"] = out["Close"].pct_change(5)
+        out["vol_avg20"] = out["Volume"].rolling(20, min_periods=5).mean()
+        out["vol_ratio"] = out["Volume"] / out["vol_avg20"]
+        out["high_5d"] = out["High"].shift(1).rolling(5, min_periods=3).max()
+        return out
+    except Exception:
+        logger.warning("_process_df error", exc_info=True)
         return None
 
 
-# =============================================================================
-# INTERNAL — CACHE (Parquet)
-# =============================================================================
-
 def _save_cache(data: Dict[str, pd.DataFrame]) -> None:
-    """
-    Simpan setiap ticker sebagai file parquet terpisah.
-    Format parquet jauh lebih cepat dan hemat disk vs CSV.
-    """
     cfg.DATA_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     saved = 0
-    for ticker, df in data.items():
+    for ticker, frame in data.items():
         try:
-            path = cfg.DATA_PROCESSED_DIR / f"{ticker}.parquet"
-            df.to_parquet(path)
+            frame.to_parquet(cfg.DATA_PROCESSED_DIR / (ticker + ".parquet"))
             saved += 1
-        except Exception as e:
-            logger.warning(f"Gagal simpan cache {ticker}: {e}")
-    logger.info(f"Cache disimpan: {saved}/{len(data)} file → {cfg.DATA_PROCESSED_DIR}")
+        except Exception:
+            logger.warning("Gagal simpan cache %s", ticker, exc_info=True)
+    logger.info("Cache disimpan: %s/%s file → %s", saved, len(data), cfg.DATA_PROCESSED_DIR)
 
 
 def _load_cache() -> Dict[str, pd.DataFrame]:
-    """
-    Baca semua file .parquet dari folder processed/.
-    Return dict kosong jika folder tidak ada atau kosong.
-    """
     if not cfg.DATA_PROCESSED_DIR.exists():
         return {}
-
     data = {}
     for path in cfg.DATA_PROCESSED_DIR.glob("*.parquet"):
-        ticker = path.stem
         try:
-            data[ticker] = pd.read_parquet(path)
-        except Exception as e:
-            logger.warning(f"Gagal baca cache {ticker}: {e}")
-
-    if data:
-        logger.info(f"Cache dimuat: {len(data)} ticker dari {cfg.DATA_PROCESSED_DIR}")
+            data[path.stem.upper()] = pd.read_parquet(path)
+        except Exception:
+            logger.warning("Gagal baca cache %s", path.stem, exc_info=True)
     return data
 
 
-# =============================================================================
-# QUICK TEST — python src/data_fetcher/yfinance_fetcher.py
-# =============================================================================
-
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format=cfg.LOG_FORMAT)
-
-    test_tickers = ["BBCA", "BBRI", "TLKM", "ASII", "BMRI"]
-    print(f"\n{'='*55}")
-    print(f"  TEST: download {len(test_tickers)} saham IDX")
-    print(f"{'='*55}")
-
-    data = fetch_ohlcv(test_tickers, period="30d", use_cache=False)
-
-    if not data:
-        print("Tidak ada data — cek koneksi internet.")
-    else:
-        for ticker, df in data.items():
-            last = df.iloc[-1]
-            print(
-                f"\n  {ticker:<6} | "
-                f"{len(df)} hari | "
-                f"Rp {last['Close']:,.0f} | "
-                f"Vol ratio {last['vol_ratio']:.2f}x | "
-                f"5d change {last['change_5d']*100:+.2f}%"
-            )
-        print(f"\n  Kolom: {list(df.columns)}")
-
-    print(f"\n{'='*55}")
-    print("  Test get_latest_price:")
-    summary = get_latest_price(test_tickers[:3])
-    print(summary.to_string())
+    sample = ["BBCA", "BBRI", "TLKM", "ASII", "BMRI"]
+    data = fetch_ohlcv(sample, period="30d", use_cache=False)
+    for ticker, frame in data.items():
+        last = frame.iloc[-1]
+        print(f"{ticker}: {len(frame)} rows, close={last['Close']:,.0f}")
