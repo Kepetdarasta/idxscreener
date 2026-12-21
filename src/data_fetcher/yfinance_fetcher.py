@@ -178,15 +178,9 @@ def _download_history_batch(
                 continue
             for ticker, symbol in zip(batch, symbols):
                 try:
-                    if len(symbols) == 1:
-                        frame = raw.copy()
-                    elif isinstance(raw.columns, pd.MultiIndex):
-                        if symbol not in raw.columns.get_level_values(0):
-                            logger.warning("%s missing from Yahoo response", ticker)
-                            continue
-                        frame = raw[symbol].copy()
-                    else:
-                        logger.warning("Unexpected Yahoo column layout for batch %s", batch_no)
+                    frame = _extract_ticker_frame(raw, symbol, multiple=len(symbols) > 1)
+                    if frame is None:
+                        logger.warning("%s missing from Yahoo response", ticker)
                         continue
                     normalized = _normalize_raw_frame(frame)
                     if normalized is not None and not normalized.empty:
@@ -202,6 +196,24 @@ def _download_history_batch(
 
     logger.info("Historical download complete: %s/%s tickers", len(result), len(tickers))
     return result
+
+
+def _extract_ticker_frame(raw: pd.DataFrame, symbol: str, multiple: bool) -> Optional[pd.DataFrame]:
+    """Handle flat and both common yfinance MultiIndex column orientations."""
+    if raw is None or raw.empty:
+        return None
+    if not isinstance(raw.columns, pd.MultiIndex):
+        return raw.copy() if not multiple else None
+    first = raw.columns.get_level_values(0)
+    second = raw.columns.get_level_values(1)
+    if symbol in first:
+        return raw[symbol].copy()
+    if symbol in second:
+        return raw.xs(symbol, axis=1, level=1).copy()
+    # Some yfinance versions return (Price, Ticker) even for one symbol.
+    if not multiple and set(OHLCV_COLUMNS).issubset(set(first)):
+        return raw.droplevel(1, axis=1).copy()
+    return None
 
 
 def _normalize_raw_frame(frame: pd.DataFrame) -> Optional[pd.DataFrame]:
@@ -248,7 +260,10 @@ def _download_batch(tickers: List[str], period: str, interval: str) -> Dict[str,
                 continue
             for ticker, symbol in zip(batch, symbols):
                 try:
-                    frame = raw.copy() if len(symbols) == 1 else raw[symbol].copy()
+                    frame = _extract_ticker_frame(raw, symbol, multiple=len(symbols) > 1)
+                    if frame is None:
+                        logger.warning("%s missing from Yahoo response", ticker)
+                        continue
                     processed = _process_df(frame)
                     if processed is not None:
                         result[ticker] = processed
