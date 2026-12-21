@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 
 import etl_swing
+from src.swing import trend_tracker
 from src.data.market_data_contract import CanonicalOhlcvBatch, SourceProvenance
 
 
@@ -75,6 +76,19 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.kwargs["end_date"], trade_date)
         track.assert_called_once()
         save.assert_called_once_with(conn, expected_rows, trade_date)
+
+    def test_track_all_raises_instead_of_skipping_failed_ticker(self):
+        frame = pd.DataFrame(
+            {"Close": [10.0, 11.0]},
+            index=pd.date_range("2026-12-15", periods=2, freq="B"),
+        )
+        with patch.object(
+            trend_tracker,
+            "track",
+            side_effect=ValueError("bad ticker data"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "AALI"):
+                trend_tracker.track_all({"AALI": frame})
 
     def test_tracker_calculation_failure_aborts_full_replacement(self):
         trade_date = date(2026, 12, 16)
