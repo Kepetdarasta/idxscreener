@@ -13,6 +13,7 @@
 import logging
 import sys
 from datetime import date, datetime, timedelta
+from typing import Optional
 
 import pandas as pd
 from psycopg2.extras import execute_values
