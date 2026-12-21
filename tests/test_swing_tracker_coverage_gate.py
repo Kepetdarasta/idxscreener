@@ -76,6 +76,24 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         track.assert_called_once()
         save.assert_called_once_with(conn, expected_rows, trade_date)
 
+    def test_tracker_calculation_failure_aborts_full_replacement(self):
+        trade_date = date(2026, 12, 16)
+        batch = make_batch(420, trade_date)
+        conn = object()
+        with (
+            patch("src.data.ohlcv_repository.fetch_ohlcv_batch", return_value=batch),
+            patch("config.SWING_TRACK_MIN_SESSIONS", 400),
+            patch(
+                "src.swing.trend_tracker.track_all",
+                side_effect=RuntimeError("ticker calculation failed"),
+            ),
+            patch.object(etl_swing, "save_swing_trades") as save,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ticker calculation failed"):
+                etl_swing.update_trend_tracker(conn, ["AALI"], trade_date)
+
+        save.assert_not_called()
+
     def test_tracker_gate_skip_records_partial_without_undoing_daily_signals(self):
         trade_date = date(2026, 12, 16)
         conn = MagicMock()
