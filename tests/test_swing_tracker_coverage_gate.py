@@ -52,7 +52,7 @@ class SwingTrackerCoverageGateTests(unittest.TestCase):
         ):
             result = etl_swing.update_trend_tracker(conn, ["AALI", "BBCA"], trade_date)
 
-        self.assertEqual(result, 0)
+        self.assertIsNone(result)
         track.assert_not_called()
         save.assert_not_called()
 
