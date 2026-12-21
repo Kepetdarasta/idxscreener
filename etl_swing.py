@@ -132,7 +132,16 @@ def update_trend_tracker(conn, tickers: list, trade_date: date) -> Optional[int]
         len(ohlcv),
         minimum,
     )
-    return save_swing_trades(conn, track_all(ohlcv), trade_date)
+    rows = track_all(ohlcv)
+    # A completely empty recomputation for a non-empty universe is ambiguous:
+    # it may indicate a broken calculation or unexpected input semantics.
+    # Fail closed rather than deleting every previously persisted tracker row.
+    if expected_codes and not rows:
+        raise RuntimeError(
+            "Swing tracker menghasilkan 0 baris untuk universe yang tidak kosong; "
+            "swing_trades dipertahankan dan rekalkulasi dibatalkan."
+        )
+    return save_swing_trades(conn, rows, trade_date)
 
 
 def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
