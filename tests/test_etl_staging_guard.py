@@ -1,5 +1,6 @@
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import etl_pipeline
@@ -7,9 +8,17 @@ import etl_swing
 from datetime import date
 
 
+STAGING_URL = (
+    "postgresql://neondb_owner:secret@"
+    "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech/"
+    "neondb?sslmode=require"
+)
+
+
 class FakeCursor:
-    def __init__(self, database):
+    def __init__(self, database, user):
         self.database = database
+        self.user = user
 
     def __enter__(self):
         return self
@@ -21,16 +30,20 @@ class FakeCursor:
         pass
 
     def fetchone(self):
-        return (self.database,)
+        return (self.database, self.user)
 
 
 class FakeConnection:
-    def __init__(self, database):
+    def __init__(self, database="neondb", user="neondb_owner", host=None):
         self.database = database
+        self.user = user
+        self.info = SimpleNamespace(
+            host=host or etl_pipeline.STAGING_WRITER_HOST
+        )
         self.closed = False
 
     def cursor(self):
-        return FakeCursor(self.database)
+        return FakeCursor(self.database, self.user)
 
     def close(self):
         self.closed = True
@@ -46,7 +59,7 @@ class EtlStagingGuardTests(unittest.TestCase):
             etl_pipeline.sync_stocks(NoSqlConnection(), ["BBCA", "TLKM"])
 
     def test_refuses_without_explicit_staging_target(self):
-        with patch.dict(os.environ, {"IDX_ETL_TARGET": "", "STAGING_DATABASE_URL": "postgres://x"}, clear=False):
+        with patch.dict(os.environ, {"IDX_ETL_TARGET": "", "STAGING_DATABASE_URL": STAGING_URL}, clear=False):
             with self.assertRaisesRegex(EnvironmentError, "IDX_ETL_TARGET=STAGING"):
                 etl_pipeline.get_conn()
 
@@ -62,7 +75,7 @@ class EtlStagingGuardTests(unittest.TestCase):
     def test_admd_pipeline_fails_before_database_connection_without_readonly_reader_secret(self):
         with patch.dict(os.environ, {
             "IDX_ETL_TARGET": "STAGING",
-            "STAGING_DATABASE_URL": "postgresql://staging-writer",
+            "STAGING_DATABASE_URL": STAGING_URL,
             "STAGING_OHLCV_READONLY_DATABASE_URL": "",
         }, clear=True), patch.object(etl_pipeline, "get_conn") as connect:
             result = etl_pipeline.run_pipeline(
@@ -75,7 +88,7 @@ class EtlStagingGuardTests(unittest.TestCase):
     def test_swing_pipeline_fails_before_database_connection_without_readonly_reader_secret(self):
         with patch.dict(os.environ, {
             "IDX_ETL_TARGET": "STAGING",
-            "STAGING_DATABASE_URL": "postgresql://staging-writer",
+            "STAGING_DATABASE_URL": STAGING_URL,
             "STAGING_OHLCV_READONLY_DATABASE_URL": "",
         }, clear=True), patch.object(etl_swing, "get_conn") as connect:
             result = etl_swing.run_swing_pipeline(
@@ -85,23 +98,78 @@ class EtlStagingGuardTests(unittest.TestCase):
         self.assertFalse(result)
         connect.assert_not_called()
 
-    def test_connects_only_when_database_identity_is_neondb(self):
-        connection = FakeConnection("neondb")
+    def test_connects_only_when_full_staging_identity_matches(self):
+        connection = FakeConnection()
         with patch.dict(os.environ, {
             "IDX_ETL_TARGET": "STAGING",
-            "STAGING_DATABASE_URL": "postgres://staging",
+            "STAGING_DATABASE_URL": STAGING_URL,
         }, clear=False), patch.object(etl_pipeline.psycopg2, "connect", return_value=connection) as connect:
             result = etl_pipeline.get_conn()
         self.assertIs(result, connection)
-        connect.assert_called_once_with("postgres://staging")
+        connect.assert_called_once_with(STAGING_URL)
 
-    def test_closes_and_refuses_wrong_database_identity(self):
-        connection = FakeConnection("production_db")
+    def test_refuses_wrong_url_hostname_before_connecting(self):
+        wrong_url = STAGING_URL.replace(
+            etl_pipeline.STAGING_WRITER_HOST,
+            "ep-wandering-glitter-aowqy2fm-pooler.c-2.ap-southeast-1.aws.neon.tech",
+        )
         with patch.dict(os.environ, {
             "IDX_ETL_TARGET": "STAGING",
-            "STAGING_DATABASE_URL": "postgres://wrong-target",
+            "STAGING_DATABASE_URL": wrong_url,
+        }, clear=False), patch.object(etl_pipeline.psycopg2, "connect") as connect:
+            with self.assertRaisesRegex(EnvironmentError, "hostname bukan endpoint"):
+                etl_pipeline.get_conn()
+        connect.assert_not_called()
+
+    def test_refuses_wrong_url_username_before_connecting(self):
+        wrong_url = STAGING_URL.replace("neondb_owner:secret@", "hybrid_preview_ro:secret@")
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": wrong_url,
+        }, clear=False), patch.object(etl_pipeline.psycopg2, "connect") as connect:
+            with self.assertRaisesRegex(EnvironmentError, "username bukan role writer"):
+                etl_pipeline.get_conn()
+        connect.assert_not_called()
+
+    def test_refuses_wrong_url_database_before_connecting(self):
+        wrong_url = STAGING_URL.replace("/neondb?", "/postgres?")
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": wrong_url,
+        }, clear=False), patch.object(etl_pipeline.psycopg2, "connect") as connect:
+            with self.assertRaisesRegex(EnvironmentError, "database pada URL harus neondb"):
+                etl_pipeline.get_conn()
+        connect.assert_not_called()
+
+    def test_closes_and_refuses_wrong_connected_database_identity(self):
+        connection = FakeConnection(database="production_db")
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": STAGING_URL,
         }, clear=False), patch.object(etl_pipeline.psycopg2, "connect", return_value=connection):
             with self.assertRaisesRegex(EnvironmentError, "database target harus neondb"):
+                etl_pipeline.get_conn()
+        self.assertTrue(connection.closed)
+
+    def test_closes_and_refuses_wrong_connected_user_identity(self):
+        connection = FakeConnection(user="hybrid_preview_ro")
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": STAGING_URL,
+        }, clear=False), patch.object(etl_pipeline.psycopg2, "connect", return_value=connection):
+            with self.assertRaisesRegex(EnvironmentError, "current_user bukan role writer"):
+                etl_pipeline.get_conn()
+        self.assertTrue(connection.closed)
+
+    def test_closes_and_refuses_wrong_connected_host_identity(self):
+        connection = FakeConnection(
+            host="ep-wandering-glitter-aowqy2fm-pooler.c-2.ap-southeast-1.aws.neon.tech"
+        )
+        with patch.dict(os.environ, {
+            "IDX_ETL_TARGET": "STAGING",
+            "STAGING_DATABASE_URL": STAGING_URL,
+        }, clear=False), patch.object(etl_pipeline.psycopg2, "connect", return_value=connection):
+            with self.assertRaisesRegex(EnvironmentError, "host koneksi aktif bukan endpoint"):
                 etl_pipeline.get_conn()
         self.assertTrue(connection.closed)
 
