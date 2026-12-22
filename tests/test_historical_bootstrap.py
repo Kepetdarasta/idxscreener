@@ -62,6 +62,19 @@ class HistoricalBootstrapTests(unittest.TestCase):
             self.assertEqual(result["downloaded_this_run"], 0)
             self.assertEqual(result["skipped_verified_success"], 1)
 
+    def test_changed_date_range_forces_redownload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = []
+
+            def downloader(tickers, start, end):
+                calls.append((tickers, start, end))
+                return {"BBCA": bars()}
+
+            run_bootstrap(["BBCA"], "2026-01-01", "2026-02-01", tmp, downloader)
+            run_bootstrap(["BBCA"], "2025-01-01", "2026-02-01", tmp, downloader)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[1], (["BBCA"], "2025-01-01", "2026-02-01"))
+
     def test_checksum_mismatch_forces_redownload(self):
         with tempfile.TemporaryDirectory() as tmp:
             calls = []
