@@ -69,3 +69,21 @@ Yahoo. A real download must be a separately approved action, use a small
 explicitly selected ticker list, and write only to a local/offline output path.
 Do not connect this module to Neon or ETL without a separately reviewed change
 and explicit authorization.
+
+
+## Small local test CLI
+
+The CLI has no default universe and refuses more than five distinct tickers.
+It requires explicit date bounds, an explicit output directory, and the
+`--confirm-yahoo-download` acknowledgement before it invokes Yahoo.
+
+From the repository root on Windows CMD, after installing requirements:
+
+```cmd
+python -m src.data_fetcher.historical_bootstrap_cli --ticker BBCA --ticker BBRI --start-date 2025-01-01 --end-date 2026-01-01 --output-dir D:\\IDXBootstrapTest --confirm-yahoo-download
+```
+
+The example is a command template, not an instruction to run it now. Select
+the tickers and date range deliberately before execution. The end date is
+exclusive. Output stays in the chosen local directory. The command does not
+write to Neon, trigger ETL, alter Production, or merge the pull request.
