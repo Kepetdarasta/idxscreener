@@ -116,6 +116,8 @@ def run_bootstrap(
         if (
             resume and previous.get("download_status") == SUCCESS
             and target.exists()
+            and previous.get("requested_start_date") == start.strftime("%Y-%m-%d")
+            and previous.get("requested_end_date") == end.strftime("%Y-%m-%d")
             and previous.get("payload_checksum") == _checksum(target)
         ):
             continue
