@@ -112,3 +112,36 @@ Keputusan:
 2. Jangan menambahkan HTTP fetcher berdasarkan endpoint sekunder yang belum diuji langsung.
 3. Tahap implementasi berikutnya harus menggunakan fixture respons mentah yang diperoleh dari akses resmi yang dapat direproduksi, lengkap dengan timestamp, URL, status HTTP, dan metadata pagination.
 4. Sebelum fixture tersedia, parser dan snapshot tetap hanya menerima input yang diberikan caller; tidak ada ingestion otomatis.
+
+
+## Addendum standar bukti klasifikasi instrumen (24 Desember 2026)
+
+### Tujuan dan prinsip
+
+Admission gate harus membuktikan kelas instrumen untuk efek yang diwakili oleh setiap kode saham, bukan sekadar membuktikan bahwa emitennya tercatat. Satu emiten dapat memiliki lebih dari satu kelas saham; karena itu, bukti harus dapat dihubungkan ke kelas/seri efek yang tepat (idealnya melalui kode efek, ISIN, atau uraian kelas dalam dokumen).
+
+### Hierarki bukti yang dapat diterima
+
+1. **Dokumen primer emiten/regulator untuk efek terkait**: prospektus atau prospektus ringkas, pernyataan pendaftaran/penawaran umum, keterbukaan informasi aksi korporasi, atau dokumen resmi perubahan anggaran dasar yang secara eksplisit menyebut kelas dan hak saham.
+2. **Dokumen resmi KSEI/BEI untuk efek yang sama**: dapat digunakan bila deskripsi efek secara eksplisit mengidentifikasi saham biasa/common atau kelas khusus dan identitas efeknya cocok dengan kode/ISIN yang direview.
+3. **Laporan tahunan atau laporan keuangan auditan emiten**: bukti pendukung jika menguraikan modal saham yang diterbitkan dan kelas/hak yang melekat; harus cocok dengan efek yang tercatat.
+4. **Sumber sekunder**: hanya petunjuk untuk menemukan dokumen primer, bukan dasar tunggal untuk mengubah status menjadi VERIFIED.
+
+### Aturan keputusan
+
+- Terima `ORDINARY_SHARE` hanya jika bukti primer/otoritatif mengidentifikasi kelas efek terkait sebagai saham biasa/common stock.
+- Saham preferen, saham istimewa dengan hak khusus, dan kelas yang tidak dapat dipastikan tidak boleh dipromosikan menjadi ordinary share.
+- Saham dengan hak suara multipel tidak otomatis ditolak atau diterima hanya karena label hak suaranya; review harus memastikan bahwa dokumen resmi mengklasifikasikannya sebagai saham biasa dan merekam atribut hak suara terpisah.
+- Saham dwiwarna/hak khusus negara harus ditinjau terpisah; jangan menyimpulkan kelas saham biasa hanya dari status emiten BUMN.
+- Akhiran ticker, pola nama kode, sektor, papan pencatatan, likuiditas, dan frekuensi perdagangan bukan bukti kelas instrumen.
+- Jika dokumen hanya membuktikan kelas saham emiten secara umum tetapi tidak menghubungkan kelas tersebut dengan efek/kode yang direview, status tetap `REVIEW_REQUIRED`.
+- Listing status harus memiliki bukti terpisah dan tanggal efektif/retrieval yang jelas. Trading status (misalnya suspensi) tidak menggantikan listing status.
+- Setiap keputusan VERIFIED harus menyimpan publisher, URL, judul dokumen, tanggal pengambilan, tanggal efektif, referensi halaman/bagian, reviewer, dan identitas efek yang dicocokkan.
+
+### Konsekuensi untuk snapshot 19 Desember 2026
+
+Snapshot 945 kode tetap merupakan kandidat inventaris. Bukti roster IDX hanya mendukung `ACTIVE_LISTED` pada tanggal snapshot sebagaimana dicatat dalam register; bukti tersebut tidak mengisi `instrument_type`. Tidak ada perubahan status kandidat yang dilakukan oleh addendum ini dan tidak ada ticker yang ditambahkan ke allowlist.
+
+### Dasar konseptual
+
+Buku Saku Pasar Modal OJK 2023 menjelaskan perbedaan saham biasa dan saham preferen; OJK Pedia juga memisahkan definisi saham biasa dan saham istimewa. Materi tersebut menjelaskan konsep klasifikasi, bukan bukti klasifikasi masing-masing ticker. Untuk admission per ticker, tetap diperlukan dokumen yang mengidentifikasi efek terkait.
