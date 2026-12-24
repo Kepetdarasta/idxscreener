@@ -15,6 +15,7 @@ def read_csv(path):
 
 
 class IdxUniverseSnapshot20261219Tests(unittest.TestCase):
+    # CI trigger after aligning the 2026-12-19 evidence-register CSV schema.
     def setUp(self):
         self.codes_path = UNIVERSE / "idx_universe_codes_20261219.csv"
         self.metadata_path = UNIVERSE / "idx_company_metadata_20261219_reconciled.csv"
