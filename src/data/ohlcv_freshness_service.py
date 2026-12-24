@@ -36,7 +36,10 @@ def build_staging_freshness_report(
     """
     import pandas as pd
 
-    expected = pd.Timestamp(expected_trade_date)
+    try:
+        expected = pd.Timestamp(expected_trade_date)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("expected_trade_date must be a valid date") from exc
     if pd.isna(expected):
         raise ValueError("expected_trade_date must be a valid date")
     expected = expected.date().isoformat()
