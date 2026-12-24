@@ -54,6 +54,8 @@ def validate_security_evidence_record(record: dict[str, Any]) -> dict[str, Any]:
     trading_evidence = record.get("trading_evidence")
     if instrument_class in {"ORDINARY_SHARE", "PREFERRED_SHARE", "NON_SHARE"}:
         _validate_evidence(class_evidence, "class")
+        if not str(class_evidence.get("security_identifier") or "").strip():
+            raise ValueError("class evidence missing security_identifier")
     if listing_status in {"ACTIVE_LISTED", "DELISTED"}:
         _validate_evidence(listing_evidence, "listing")
     if trading_status != "UNKNOWN":
