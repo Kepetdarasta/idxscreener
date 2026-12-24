@@ -37,7 +37,7 @@ class ReviewRegisterTests(unittest.TestCase):
             path = Path(tmp) / "register.csv"
             fields = [
                 "stock_code", "instrument_type", "ordinary_share_verified",
-                "class_evidence_publisher", "class_evidence_source_url",
+                "class_evidence_publisher", "class_evidence_security_identifier", "class_evidence_source_url",
                 "class_evidence_document_title", "class_evidence_retrieved_on",
                 "class_evidence_effective_date", "class_evidence_reference",
                 "class_evidence_reviewer", "listing_status", "listing_status_verified",
@@ -46,6 +46,7 @@ class ReviewRegisterTests(unittest.TestCase):
             row = {
                 "stock_code": "ABCD", "instrument_type": "ORDINARY_SHARE",
                 "ordinary_share_verified": "true", "class_evidence_publisher": "IDX",
+                "class_evidence_security_identifier": "ISIN-ID-EXAMPLE",
                 "class_evidence_source_url": "https://idx.co.id/source",
                 "class_evidence_document_title": "Security class", "class_evidence_retrieved_on": "2026-12-14",
                 "class_evidence_effective_date": "2026-12-01", "class_evidence_reference": "ABCD",
@@ -55,6 +56,7 @@ class ReviewRegisterTests(unittest.TestCase):
             self.write_csv(path, fields, [row])
             record = load_review_register(path)[0]
             self.assertEqual(record["class_evidence"]["publisher"], "IDX")
+            self.assertEqual(record["class_evidence"]["security_identifier"], "ISIN-ID-EXAMPLE")
             self.assertEqual(record["instrument_class"], "ORDINARY_SHARE")
 
     def test_metadata_is_joined_by_code_and_not_row_order(self):
