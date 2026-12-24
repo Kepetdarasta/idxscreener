@@ -13,6 +13,7 @@ class StocksImportPlanTests(unittest.TestCase):
             "effective_date": "2026-12-01",
             "reference": "Share class / listing status",
             "reviewer": "manual-review",
+            "security_identifier": "TEST-ISIN-ABCD",
         }
 
     def record(self, **overrides):
