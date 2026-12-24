@@ -15,6 +15,7 @@ from src.universe.import_plan import build_stocks_import_plan
 
 _EVIDENCE_FIELDS = (
     ("publisher", "publisher"),
+    ("security_identifier", "security_identifier"),
     ("source_url", "source_url"),
     ("document_title", "document_title"),
     ("retrieved_on", "retrieved_on"),
