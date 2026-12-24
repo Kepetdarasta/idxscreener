@@ -12,6 +12,7 @@ def evidence():
         "effective_date": "2026-12-01",
         "reference": "Page 4, share capital section",
         "reviewer": "manual-review",
+        "security_identifier": "TEST-ISIN-ABCD",
     }
 
 
@@ -33,7 +34,6 @@ class SecurityEvidenceTests(unittest.TestCase):
         self.assertTrue(result["listing_status_verified"])
         self.assertEqual(result["trading_status"], "SUSPENDED")
         self.assertTrue(result["trading_status_verified"])
-
 
     def test_rejects_trading_status_without_provenance(self):
         with self.assertRaisesRegex(ValueError, "trading evidence must be an object"):
