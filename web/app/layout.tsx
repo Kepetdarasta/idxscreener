@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import TopNav from "@/components/TopNav";
 import { getIndexBar } from "@/lib/data";
 import { pct } from "@/lib/format";
-
-const font = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "IDX Screener Hybrid",
@@ -19,7 +16,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const idx = await getIndexBar().catch(() => null);
   return (
     <html lang="id">
-      <body className={font.className}>
+      <body>
         <header className="top">
           <div className="brand">
             <b>IDX Screener Hybrid</b>
