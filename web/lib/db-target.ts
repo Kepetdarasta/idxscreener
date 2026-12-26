@@ -1,5 +1,8 @@
 const EXPECTED_ROLE = "hybrid_preview_ro";
 const EXPECTED_DATABASE = "neondb";
+// Endpoint belongs specifically to preview/feature/hybrid-preview-foundation.
+// Do not replace with a generic *.neon.tech check: that could admit Production.
+const EXPECTED_HOST = "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech";
 
 export function assertPreviewDatabaseTarget(connectionString: string | undefined): void {
   if (!connectionString) {
@@ -17,9 +20,8 @@ export function assertPreviewDatabaseTarget(connectionString: string | undefined
     throw new Error("Preview database guard: only PostgreSQL URLs are allowed.");
   }
 
-  const hostname = parsed.hostname.toLowerCase();
-  if (!hostname.endsWith(".neon.tech")) {
-    throw new Error("Preview database guard: host must be a Neon endpoint.");
+  if (parsed.hostname.toLowerCase() !== EXPECTED_HOST) {
+    throw new Error("Preview database guard: host does not match the approved Neon STAGING endpoint.");
   }
 
   if (decodeURIComponent(parsed.pathname.replace(/^\//, "")) !== EXPECTED_DATABASE) {
