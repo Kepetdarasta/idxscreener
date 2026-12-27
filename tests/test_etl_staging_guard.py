@@ -58,6 +58,19 @@ class EtlStagingGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "ordinary-share admission gate"):
             etl_pipeline.sync_stocks(NoSqlConnection(), ["BBCA", "TLKM"])
 
+
+    def test_unverified_yahoo_ohlcv_writer_is_blocked_before_fetch_or_database_sql(self):
+        class NoSqlConnection:
+            def cursor(self):
+                raise AssertionError("blocked OHLCV writer must not open a database cursor")
+
+        with patch("yfinance.download") as download:
+            with self.assertRaisesRegex(RuntimeError, "OHLCV WRITE BLOCKED"):
+                etl_pipeline.fetch_and_save_ohlcv(
+                    NoSqlConnection(), ["BBCA"], date(2026, 12, 23)
+                )
+            download.assert_not_called()
+
     def test_refuses_without_explicit_staging_target(self):
         with patch.dict(os.environ, {"IDX_ETL_TARGET": "", "STAGING_DATABASE_URL": STAGING_URL}, clear=False):
             with self.assertRaisesRegex(EnvironmentError, "IDX_ETL_TARGET=STAGING"):
