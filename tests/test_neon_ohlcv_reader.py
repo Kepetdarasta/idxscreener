@@ -126,7 +126,10 @@ class NeonStagingOhlcvReaderTests(unittest.TestCase):
                 )
 
     def test_refuses_owner_role_before_connecting(self):
-        owner_url = "postgresql://neondb_owner:secret@ep-preview.neon.tech/neondb"
+        owner_url = (
+            "postgresql://neondb_owner:secret@"
+            "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech/neondb"
+        )
         with self._env(STAGING_OHLCV_READONLY_DATABASE_URL=owner_url):
             with self.assertRaisesRegex(EnvironmentError, "hybrid_preview_ro"):
                 fetch_neon_staging_ohlcv(
