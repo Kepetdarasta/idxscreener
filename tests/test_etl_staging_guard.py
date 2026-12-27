@@ -34,7 +34,7 @@ class FakeCursor:
 
 
 class FakeConnection:
-    def __init__(self, database="neondb", user="neondb_owner", host=None):
+    def __init__(self, database="neondb", user="hybrid_staging_etl", host=None):
         self.database = database
         self.user = user
         self.info = SimpleNamespace(
