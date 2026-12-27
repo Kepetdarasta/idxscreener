@@ -6,7 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
-source = Path("data/universe/idx_universe_codes_20261213.csv")
+source = Path("data/universe/idx_universe_codes_20261219.csv")
 with source.open(newline="", encoding="utf-8-sig") as handle:
     rows = list(csv.DictReader(handle))
 codes = [row.get("stock_code", "").strip().upper() for row in rows]
@@ -14,8 +14,8 @@ if not codes or any(not code for code in codes):
     raise SystemExit("Source CSV is empty or contains blank stock_code values.")
 if len(codes) != len(set(codes)):
     raise SystemExit("Source CSV contains duplicate stock codes.")
-if len(codes) != 944:
-    raise SystemExit(f"Expected 944 source codes; found {len(codes)}.")
+if len(codes) != 945:
+    raise SystemExit(f"Expected 945 source codes; found {len(codes)}.")
 
 values = ",\n".join("(" + "'" + code.replace("'", "''") + "'" + ")" for code in codes)
 query = f"""
@@ -72,7 +72,7 @@ result = subprocess.run(
     check=True, capture_output=True, text=True, env=env
 )
 report = json.loads(result.stdout)
-if report.get("database") != "neondb" or report.get("source_rows") != 944:
+if report.get("database") != "neondb" or report.get("source_rows") != 945:
     raise SystemExit("Reconciliation report failed validation.")
 Path("idxscreener_staging_universe_reconciliation.json").write_text(
     json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
