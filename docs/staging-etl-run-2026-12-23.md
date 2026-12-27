@@ -8,7 +8,7 @@
 - Read role: `hybrid_preview_ro`; strategy reads were independently validated as read-only.
 - Execution date: `2026-12-23`, checked against the reviewed IDX exchange calendar.
 - Execution used a temporary Vercel sandbox with explicit STAGING-only environment variables. No Production branch, Production secret, scheduled ETL, or production deployment was used.
-- No credentials or connection strings are recorded in this document.
+- No credentials or connection strings are recorded in this document. The temporary writer role was deleted after verification, and the temporary runner was stopped.
 
 ## Preflight
 
