@@ -28,7 +28,7 @@ export function assertPreviewDatabaseTarget(connectionString: string | undefined
     throw new Error("Preview database guard: host does not match the approved Neon STAGING endpoint.");
   }
 
-  if (decodeURIComponent(parsed.pathname.replace(/^\\//, "")) !== EXPECTED_DATABASE) {
+  if (decodeURIComponent(parsed.pathname.slice(1)) !== EXPECTED_DATABASE) {
     throw new Error("Preview database guard: database must be neondb.");
   }
 
