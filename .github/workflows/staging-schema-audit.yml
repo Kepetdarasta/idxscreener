@@ -60,11 +60,11 @@ jobs:
       - name: Configure a read-only Neon STAGING connection
         shell: bash
         env:
-          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
         run: |
           set -euo pipefail
-          if [[ -z "${STAGING_DATABASE_URL:-}" ]]; then
-            echo "::error::Repository secret STAGING_DATABASE_URL is not configured."
+          if [[ -z "${STAGING_OHLCV_READONLY_DATABASE_URL:-}" ]]; then
+            echo "::error::Repository secret STAGING_OHLCV_READONLY_DATABASE_URL is not configured."
             exit 1
           fi
 
@@ -72,14 +72,20 @@ jobs:
           import os
           from urllib.parse import urlsplit, parse_qs, unquote
 
-          raw = os.environ["STAGING_DATABASE_URL"]
+          raw = os.environ["STAGING_OHLCV_READONLY_DATABASE_URL"]
           parsed = urlsplit(raw)
 
           if parsed.scheme not in ("postgres", "postgresql"):
-              raise SystemExit("STAGING_DATABASE_URL must use postgres:// or postgresql://")
-          if not parsed.hostname or not parsed.hostname.endswith(".neon.tech"):
-              raise SystemExit("Refusing connection: host is not a Neon endpoint.")
+              raise SystemExit("STAGING_OHLCV_READONLY_DATABASE_URL must use postgres:// or postgresql://")
+          allowed_hosts = {
+              "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech",
+              "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech",
+          }
+          if parsed.hostname not in allowed_hosts:
+              raise SystemExit("Refusing connection: host is not an approved Neon STAGING endpoint.")
           database = unquote(parsed.path.lstrip("/"))
+          if unquote(parsed.username or "") != "hybrid_preview_ro":
+              raise SystemExit("Refusing connection: role must be hybrid_preview_ro.")
           if database != "neondb":
               raise SystemExit("Refusing connection: database name must be neondb.")
 
@@ -88,7 +94,7 @@ jobs:
               "PGHOST": parsed.hostname,
               "PGPORT": str(parsed.port or 5432),
               "PGDATABASE": database,
-              "PGUSER": unquote(parsed.username or ""),
+              "PGUSER": "hybrid_preview_ro",
               "PGPASSWORD": unquote(parsed.password or ""),
               "PGSSLMODE": "require",
               "PGCONNECT_TIMEOUT": "15",
@@ -96,7 +102,7 @@ jobs:
               "PGOPTIONS": "-c default_transaction_read_only=on",
           }
           if not values["PGUSER"] or not values["PGPASSWORD"]:
-              raise SystemExit("STAGING_DATABASE_URL is missing username or password.")
+              raise SystemExit("STAGING_OHLCV_READONLY_DATABASE_URL is missing username or password.")
           if query.get("channel_binding", [""])[0] == "require":
               values["PGCHANNELBINDING"] = "require"
 
@@ -113,12 +119,12 @@ jobs:
         run: |
           set -euo pipefail
           identity="$(psql -X -v ON_ERROR_STOP=1 -Atc \
-            "SELECT current_database() || '|' || current_setting('transaction_read_only')")"
-          if [[ "$identity" != "neondb|on" ]]; then
-            echo "::error::Safety check failed. Expected neondb|on."
+            "SELECT current_database() || '|' || current_user || '|' || current_setting('transaction_read_only')")"
+          if [[ "$identity" != "neondb|hybrid_preview_ro|on" ]]; then
+            echo "::error::Safety check failed. Expected neondb|hybrid_preview_ro|on."
             exit 1
           fi
-          echo "Database identity verified: neondb; transaction read-only: on."
+          echo "Database identity verified: neondb; role: hybrid_preview_ro; transaction read-only: on."
 
       - name: Generate schema metadata report (no table data)
         shell: bash
