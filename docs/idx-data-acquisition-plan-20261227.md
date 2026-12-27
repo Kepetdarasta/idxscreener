@@ -18,12 +18,12 @@ The 2027 catalogue and revised terms are stated by IDX to take effect on **1 Jan
 
 ## Published 2027 price references
 
-The 2027 catalogue's local fee table currently lists:
+The 2027 catalogue's local fee table currently lists these fee figures (the product table does not make the billing period sufficiently clear in the extracted listing, so confirm the billing period in the written quote):
 - IDX Equity EoD: **IDR 11,000,000** main connection; **IDR 5,500,000** additional connection.
 - IDX Equity EoD Recapitulation: **IDR 1,400,000** main connection; **IDR 700,000** additional connection.
 - IDX Data Reference for Enterprise: **IDR 20,000,000** main connection; **IDR 10,000,000** additional connection.
 
-These are catalogue price-list figures, not a quote or confirmation of the project's final bill. Ask IDX whether taxes, onboarding, connection/NSP, redistribution, user counts, minimum terms, and any other charges apply. Do not subscribe automatically.
+The catalogue also states a security deposit of 300% of the applicable subscription fee and a one-month free trial for new subscriptions. These are catalogue figures, not a quote or confirmation of the project's final bill. Ask IDX to confirm billing period and whether taxes, onboarding, connection/NSP, redistribution, user counts, minimum terms, and any other charges apply. Do not subscribe automatically.
 
 The catalogue distinguishes:
 - **Display**: data may be shown through the licensee's media and made available publicly.
