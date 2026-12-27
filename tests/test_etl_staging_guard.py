@@ -9,8 +9,8 @@ from datetime import date
 
 
 STAGING_URL = (
-    "postgresql://neondb_owner:secret@"
-    "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech/"
+    "postgresql://hybrid_staging_etl:secret@"
+    "ep-odd-voice-aoif6u87-pooler.c-2.ap-southeast-1.aws.neon.tech/"
     "neondb?sslmode=require"
 )
 
@@ -122,7 +122,7 @@ class EtlStagingGuardTests(unittest.TestCase):
         connect.assert_not_called()
 
     def test_refuses_wrong_url_username_before_connecting(self):
-        wrong_url = STAGING_URL.replace("neondb_owner:secret@", "hybrid_preview_ro:secret@")
+        wrong_url = STAGING_URL.replace("hybrid_staging_etl:secret@", "hybrid_preview_ro:secret@")
         with patch.dict(os.environ, {
             "IDX_ETL_TARGET": "STAGING",
             "STAGING_DATABASE_URL": wrong_url,
