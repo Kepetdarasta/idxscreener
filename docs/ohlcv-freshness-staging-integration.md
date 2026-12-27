@@ -1,7 +1,7 @@
 # OHLCV freshness monitor — STAGING integration
 
 **Branch:** `integration/production-candidate-20261227`  
-**Scope:** bounded, read-only Neon STAGING fetch plus pure assessment. No writes, migrations, ETL execution, dashboard wiring, or deployment side effects.
+**Scope:** bounded, read-only Neon STAGING fetch plus pure assessment and calendar-aware Data Health UI. No writes, migrations, ETL execution, or Production deployment side effects.
 
 ## Entry point
 
@@ -42,7 +42,7 @@ This example is an integration contract, not a command to connect. A real STAGIN
 
 ## Report
 
-The result includes the expected date, calendar source, source/provenance, fetched timestamp, read-only marker, fresh count, per-status counts, completeness flag, and per-ticker status. Status definitions are in [the pure monitor contract](ohlcv-freshness-monitor-contract.md).
+The Python service result includes the expected date, calendar source, source/provenance, fetched timestamp, read-only marker, fresh count, per-status counts, completeness flag, and per-ticker status. The web Data Health page now independently applies the reviewed 2026–2027 exchange calendar and classifies each active master row into FRESH, ZERO_VOLUME, MISSING_EXPECTED_DATE, NO_HISTORY, INVALID_BAR, or FUTURE_DATA. It uses the most recent completed trading date strictly before the current Jakarta date so an in-progress session is not declared stale before EOD publication. The page only executes SELECT queries through the Preview read-only database guard; it does not call the Python service, run ETL, or write data. Status definitions are in [the pure monitor contract](ohlcv-freshness-monitor-contract.md).
 
 ## Verification
 
@@ -53,4 +53,4 @@ Unit tests inject a fake fetcher. They verify:
 - STAGING-only provenance and fail-closed behavior;
 - absence of a write interface.
 
-No live Neon query is performed by these tests.
+No live Neon query is performed by these tests. A separate, read-only Preview audit on 2026-12-27 confirmed 45 active master rows, zero without history, zero rows on expected completed session 2026-12-23, 45 rows older than that date, and latest actual date 2026-12-18.
