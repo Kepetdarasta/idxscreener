@@ -100,3 +100,6 @@ Detailed procurement sequence and vendor questions: `docs/idx-data-acquisition-p
 
 No email was sent, no subscription purchased, no feed credentials requested, and no database/Production action performed.
 
+### Fee clarification
+
+The catalogue also specifies a security deposit equal to 300% of the applicable subscription fee and a one-month free trial for a new subscription. The extracted product fee table does not make the billing period sufficiently clear, so the written quote must confirm the period and all additional charges.
