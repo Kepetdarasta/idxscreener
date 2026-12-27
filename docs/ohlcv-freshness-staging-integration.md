@@ -1,15 +1,17 @@
 # OHLCV freshness monitor — STAGING integration
 
-**Branch:** `feature/hybrid-preview-foundation`  
-**Scope:** bounded, read-only Neon STAGING fetch plus pure assessment. No writes, migrations, ETL execution, dashboard wiring, or deployment.
+**Branch:** `integration/production-candidate-20261227`  
+**Scope:** bounded, read-only Neon STAGING fetch plus pure assessment. No writes, migrations, ETL execution, dashboard wiring, or deployment side effects.
 
 ## Entry point
 
 Use `src.data.ohlcv_freshness_service.build_staging_freshness_report`.
 
 The caller must provide both:
-1. `expected_trade_date`: an exact BEI trading date from an authoritative exchange calendar. Do not derive it from weekdays or the current date.
+1. `expected_trade_date`: an exact date that passes `require_idx_trading_day` in the reviewed IDX calendar. The supported baseline currently covers 2026 and 2027; unknown years, weekends, and exchange holidays are rejected before any fetch.
 2. `approved_tickers`: an explicitly reviewed ordinary-share allowlist across IDX boards. There is no implicit universe and no LQ45 default.
+
+Calendar provenance is returned with the report. Calendar sources and remaining evidence limitations are documented in [IDX trading calendar](idx-trading-calendar-2026.md).
 
 The service calls the shared repository with `source="neon_staging"` and `end_date=expected_trade_date`. It accepts only canonical batches whose provenance is `neon_staging_daily_ohlcv`; it does not retry with Yahoo or another source.
 
@@ -40,8 +42,15 @@ This example is an integration contract, not a command to connect. A real STAGIN
 
 ## Report
 
-The result includes the expected date, source/provenance, fetched timestamp, read-only marker, fresh count, per-status counts, completeness flag, and per-ticker status. Status definitions are in [the pure monitor contract](ohlcv-freshness-monitor-contract.md).
+The result includes the expected date, calendar source, source/provenance, fetched timestamp, read-only marker, fresh count, per-status counts, completeness flag, and per-ticker status. Status definitions are in [the pure monitor contract](ohlcv-freshness-monitor-contract.md).
 
 ## Verification
 
-Unit tests inject a fake fetcher. They verify explicit STAGING source selection, date/ticker forwarding, STAGING-only provenance, fail-closed behavior, and the absence of a write interface. They do not open a database connection.
+Unit tests inject a fake fetcher. They verify:
+- supported trading dates pass through to the bounded STAGING fetch;
+- weekends, exchange holidays, and unsupported calendar years are rejected before the fetcher is called;
+- explicit STAGING source selection and date/ticker forwarding;
+- STAGING-only provenance and fail-closed behavior;
+- absence of a write interface.
+
+No live Neon query is performed by these tests.
