@@ -59,3 +59,13 @@ The current application has a working technical-analysis/screener foundation, bu
 - No migration, ETL, backfill, source subscription, purchase, or external email was performed.
 - No GitHub PR merge and no Vercel Production deployment/promotion was performed.
 - Scheduled ETL remains paused; the Yahoo OHLCV writer remains blocked.
+
+
+## Follow-up implementation — fundamental data contract foundation (2026-12-27)
+
+Added an offline, source-neutral contract foundation:
+- `src/fundamentals/contracts.py` defines immutable provenance and statement-fact records.
+- `tests/test_fundamental_contracts.py` covers reported zero vs unavailable/missing, timezone-aware source timestamps, period validation, currency requirements, and consolidation/restatement dimensions.
+- `docs/fundamental-canonical-contract-20261227.md` records the field contract, safeguards and acceptance sequence.
+
+This is **not** an IDX Data Reference adapter and does not claim source-field compatibility. No schema migration, DB persistence, ETL, ratio/valuation formula, or public page was added. Source dictionaries/samples and rights remain prerequisites. Tests run offline and require CI verification.
