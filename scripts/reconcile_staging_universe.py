@@ -38,7 +38,7 @@ ohlcv AS (
 SELECT jsonb_pretty(jsonb_build_object(
   'database', current_database(),
   'generated_at', now(),
-  'source_file', 'idx_universe_codes_20261213.csv',
+  'source_file', 'idx_universe_codes_20261219.csv',
   'source_rows', (SELECT COUNT(*) FROM source_codes),
   'source_distinct_codes', (SELECT COUNT(DISTINCT stock_code) FROM source_codes),
   'master_rows', (SELECT COUNT(*) FROM public.stocks),
@@ -62,10 +62,10 @@ if env.get("PGDATABASE") != "neondb":
     raise SystemExit("Refusing to run: PGDATABASE is not neondb.")
 check = subprocess.run(
     ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-Atc",
-     "SELECT current_database() || '|' || current_setting('transaction_read_only')"],
+     "SELECT current_database() || '|' || current_user || '|' || current_setting('transaction_read_only')"],
     check=True, capture_output=True, text=True, env=env
 ).stdout.strip()
-if check != "neondb|on":
+if check != "neondb|hybrid_preview_ro|on":
     raise SystemExit("Refusing to run: expected read-only neondb connection.")
 result = subprocess.run(
     ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-Atc", query],
