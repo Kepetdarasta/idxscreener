@@ -1,27 +1,39 @@
 """Versioned, fail-closed IDX exchange-day calendar.
 
-The 2026 closure dates are transcribed from IDX Announcement
-Peng-00171/BEI.POP/09-2025 (23 September 2025). This module intentionally
-does not infer exchange days outside a year for which an official calendar
-has been reviewed. Later exchange notices must be added as a new revision.
+2026 is transcribed from IDX Announcement Peng-00171/BEI.POP/09-2025.
+2027 is transcribed from IDX Announcement Peng-00169/BEI.POP/09-2026 and its
+reported 17 September 2026 correction (Peng-00171/BEI.POP/09-2026).
+Both calendars may be amended by later exchange notices.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
-CALENDAR_SOURCE = {
-    "year": 2026,
-    "announcement": "Peng-00171/BEI.POP/09-2025",
-    "announced_on": "2025-09-23",
-    "url": (
-        "https://www.idxcarbon.co.id/document/share/158/"
-        "0a901391-a0ad-4ca5-930e-2788cb7eb27f"
-    ),
-    "published_trading_days": 239,
+CALENDAR_SOURCES = {
+    2026: {
+        "announcement": "Peng-00171/BEI.POP/09-2025",
+        "announced_on": "2025-09-23",
+        "url": (
+            "https://www.idxcarbon.co.id/document/share/158/"
+            "0a901391-a0ad-4ca5-930e-2788cb7eb27f"
+        ),
+        "published_trading_days": 239,
+        "source_status": "official_exchange_announcement_document",
+    },
+    2027: {
+        "announcement": "Peng-00169/BEI.POP/09-2026",
+        "announced_on": "2026-09-16",
+        "correction": "Peng-00171/BEI.POP/09-2026",
+        "correction_announced_on": "2026-09-17",
+        "url": "https://www.idxchannel.com/market-news/dear-investor-ini-kalender-libur-bursa-efek-indonesia-2027",
+        "cross_check_url": "https://market.bisnis.com/read/20260917/7/2004918/kalender-libur-bursa-efek-indonesia-bei-terbaru-2027-cek-jadwal-perdagangan-saham",
+        "published_trading_days": 241,
+        "source_status": "official_announcement_cross_checked_secondary_transcriptions",
+    },
 }
 
-# Exchange closure dates from the official 2026 IDX holiday calendar.
+# Exchange closure dates from IDX Announcement Peng-00171/BEI.POP/09-2025.
 EXCHANGE_HOLIDAYS_2026 = {
     "2026-01-01": "Tahun Baru 2026 Masehi",
     "2026-01-16": "Isra Mikraj Nabi Muhammad SAW",
@@ -47,7 +59,35 @@ EXCHANGE_HOLIDAYS_2026 = {
     "2026-12-31": "Libur Bursa akhir tahun",
 }
 
-SUPPORTED_YEARS = frozenset({2026})
+# IDX Announcement Peng-00169/BEI.POP/09-2026; correction reported 17 Sep 2026.
+EXCHANGE_HOLIDAYS_2027 = {
+    "2027-01-01": "Tahun Baru 2027 Masehi",
+    "2027-01-05": "Isra Mikraj Nabi Muhammad SAW 1448 Hijriah",
+    "2027-02-05": "Cuti Bersama Tahun Baru Imlek 2578 Kongzili",
+    "2027-03-08": "Hari Suci Nyepi Tahun Baru Saka 1949",
+    "2027-03-09": "Cuti Bersama Idul Fitri 1448 Hijriah",
+    "2027-03-10": "Idul Fitri 1448 Hijriah",
+    "2027-03-11": "Idul Fitri 1448 Hijriah",
+    "2027-03-12": "Cuti Bersama Idul Fitri 1448 Hijriah",
+    "2027-03-15": "Cuti Bersama Idul Fitri 1448 Hijriah",
+    "2027-03-25": "Cuti Bersama Wafat Yesus Kristus",
+    "2027-03-26": "Wafat Yesus Kristus",
+    "2027-05-06": "Kenaikan Yesus Kristus",
+    "2027-05-17": "Idul Adha 1448 Hijriah",
+    "2027-05-18": "Cuti Bersama Idul Adha 1448 Hijriah",
+    "2027-05-19": "Cuti Bersama Hari Raya Waisak 2571 BE",
+    "2027-05-20": "Hari Raya Waisak 2571 BE",
+    "2027-06-01": "Hari Lahir Pancasila",
+    "2027-08-17": "Proklamasi Kemerdekaan",
+    "2027-12-24": "Cuti Bersama Kelahiran Yesus Kristus",
+    "2027-12-31": "Libur Bursa akhir tahun",
+}
+
+EXCHANGE_HOLIDAYS_BY_YEAR = {
+    2026: EXCHANGE_HOLIDAYS_2026,
+    2027: EXCHANGE_HOLIDAYS_2027,
+}
+SUPPORTED_YEARS = frozenset(CALENDAR_SOURCES)
 
 
 def _coerce_date(value: date | datetime | str) -> date:
@@ -67,8 +107,9 @@ def get_idx_exchange_day_status(value: date | datetime | str) -> dict[str, Any]:
     """Return the calendar status without guessing outside verified coverage."""
     day = _coerce_date(value)
     iso = day.isoformat()
+    source = CALENDAR_SOURCES.get(day.year)
 
-    if day.year not in SUPPORTED_YEARS:
+    if source is None:
         return {
             "date": iso,
             "status": "UNSUPPORTED_CALENDAR",
@@ -83,17 +124,17 @@ def get_idx_exchange_day_status(value: date | datetime | str) -> dict[str, Any]:
             "status": "WEEKEND",
             "is_trading_day": False,
             "reason": "Saturday/Sunday; no regular IDX trading.",
-            "calendar_source": CALENDAR_SOURCE["announcement"],
+            "calendar_source": source["announcement"],
         }
 
-    holiday = EXCHANGE_HOLIDAYS_2026.get(iso)
+    holiday = EXCHANGE_HOLIDAYS_BY_YEAR[day.year].get(iso)
     if holiday:
         return {
             "date": iso,
             "status": "EXCHANGE_HOLIDAY",
             "is_trading_day": False,
             "reason": holiday,
-            "calendar_source": CALENDAR_SOURCE["announcement"],
+            "calendar_source": source["announcement"],
         }
 
     return {
@@ -101,7 +142,7 @@ def get_idx_exchange_day_status(value: date | datetime | str) -> dict[str, Any]:
         "status": "TRADING_DAY",
         "is_trading_day": True,
         "reason": "Weekday not listed as an exchange holiday in the reviewed calendar.",
-        "calendar_source": CALENDAR_SOURCE["announcement"],
+        "calendar_source": source["announcement"],
     }
 
 
@@ -120,7 +161,6 @@ def list_idx_trading_days(year: int) -> list[date]:
     """List weekdays excluding reviewed closures for a supported calendar year."""
     if year not in SUPPORTED_YEARS:
         raise ValueError(f"No reviewed official IDX calendar is loaded for {year}.")
-    from datetime import timedelta
 
     current = date(year, 1, 1)
     end = date(year, 12, 31)
@@ -130,7 +170,7 @@ def list_idx_trading_days(year: int) -> list[date]:
             days.append(current)
         current += timedelta(days=1)
 
-    expected = CALENDAR_SOURCE["published_trading_days"]
+    expected = CALENDAR_SOURCES[year]["published_trading_days"]
     if len(days) != expected:
         raise RuntimeError(
             f"Calendar integrity check failed: computed {len(days)} trading days; "
