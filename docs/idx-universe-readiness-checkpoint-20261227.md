@@ -118,3 +118,13 @@ Audited the repository at commit `ebbeed62f09d050688012c4a649ff29da340f8fc` acro
 This is a source-code audit only; no database was queried or changed. Detailed evidence, blockers and implementation sequence: `docs/module-readiness-audit-20261227.md`.
 
 Next order: source dictionaries/samples/rights → provenance model → fundamentals → ratios/valuation → foreign flow and broker summary → private portfolio ledger → Preview acceptance tests. No source purchase, external email, migration, ETL, merge or Production promotion was performed. Existing Yahoo OHLCV writer gate remains in place.
+
+
+## Addendum — Fundamental Analysis contract foundation (2026-12-27)
+
+Implemented an offline, source-neutral canonical contract only:
+- `src/fundamentals/contracts.py`: financial statement provenance and fact records.
+- `tests/test_fundamental_contracts.py`: tests for reported zero vs unavailable, timezone-aware timestamps, period validation, currency requirements, consolidation scope, and restatement status.
+- Design: `docs/fundamental-canonical-contract-20261227.md`.
+
+No IDX-specific parser or source adapter was written because the official sample/dictionary and field-level rights are not yet validated. No DB schema/migration, ingestion, ETL, ratio/valuation formulas, or public UI was added. CI verification is pending for this code addition; all tests are offline. No database or Production action was performed.
