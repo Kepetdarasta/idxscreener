@@ -10,7 +10,7 @@ from src.data.ohlcv_repository import get_eligible_bars
 
 READONLY_URL = (
     "postgresql://hybrid_preview_ro:test-password@"
-    "ep-preview-pooler.c-2.ap-southeast-1.aws.neon.tech/neondb"
+    "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech/neondb"
 )
 
 
@@ -137,10 +137,22 @@ class NeonStagingOhlcvReaderTests(unittest.TestCase):
     def test_refuses_non_neon_host(self):
         bad_url = "postgresql://hybrid_preview_ro:secret@localhost/neondb"
         with self._env(STAGING_OHLCV_READONLY_DATABASE_URL=bad_url):
-            with self.assertRaisesRegex(EnvironmentError, "not a Neon endpoint"):
+            with self.assertRaisesRegex(EnvironmentError, "approved Neon STAGING endpoint"):
                 fetch_neon_staging_ohlcv(
                     ["AALI"],
                     connection_factory=lambda url: self.fail("non-Neon connection must not open"),
+                )
+
+    def test_refuses_unapproved_neon_host_before_connecting(self):
+        bad_url = (
+            "postgresql://hybrid_preview_ro:secret@"
+            "ep-other-project.c-2.ap-southeast-1.aws.neon.tech/neondb"
+        )
+        with self._env(STAGING_OHLCV_READONLY_DATABASE_URL=bad_url):
+            with self.assertRaisesRegex(EnvironmentError, "approved Neon STAGING endpoint"):
+                fetch_neon_staging_ohlcv(
+                    ["AALI"],
+                    connection_factory=lambda url: self.fail("unapproved Neon host must not connect"),
                 )
 
     def test_refuses_unexpected_database_and_closes_connection(self):
