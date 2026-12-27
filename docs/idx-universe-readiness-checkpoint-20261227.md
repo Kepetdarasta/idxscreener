@@ -61,3 +61,16 @@ The 45 current master codes are all contained in the 945-code candidate snapshot
 ## Conclusion
 
 The Preview application and CI are green, but the project is not yet ready to claim full-universe Production readiness. The principal blocker is security-class verification and the resulting 900-code master gap, followed by stale OHLCV coverage. Keep the integration PR in Draft until these gates are resolved.
+
+## Addendum — public Stock Summary observation (2026-12-27)
+
+A current indexed observation of the official IDX public Stock Summary page at https://block.idx.id/id/data-pasar/ringkasan-perdagangan/ringkasan-saham shows the "All Stock" selector and 946 rows, attributed by the page to "Data Feed Reporting". Its visible fields include stock identity, trading summary, listed/tradable shares, foreign buy/sell, and non-regular trading fields.
+
+This is a new reconciliation lead only. The page observation does not expose a reliable market effective date or prove that its 946 codes match the 2026-12-18 Stock Summary workbook. The 2026-12-19 Daftar Saham snapshot remains a separate 945-code dated source. Do not infer that GOTOM is necessarily the only current difference, and do not admit any new code based on row count.
+
+The current page does not provide a documented ordinary/common-versus-preferred classification or a complete dictionary for Remarks. The 2027 IDX catalogue does list Security Type, Board Code, and Security Status in the IDX Equity Delayed Order product, but field enumerations, semantics, effective-date rules, sample payload, and data-use rights remain outstanding.
+
+Detailed observation and next steps: `docs/idx-public-stock-summary-observation-20261227.md`.
+
+No source file was overwritten. No ETL, database write, Production change, or merge was performed. Universe admission remains fail-closed; all 945 dated candidates remain REVIEW_REQUIRED for instrument class, and the 946-row observation is not an import-ready snapshot.
+
