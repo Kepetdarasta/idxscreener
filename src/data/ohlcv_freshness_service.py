@@ -2,12 +2,14 @@
 
 The default fetch path is explicitly Neon STAGING. Tests and offline callers may
 inject a fetcher, but it must return the canonical batch with STAGING provenance.
-This layer never writes data or infers an exchange calendar/universe.
+The expected session date is validated against a reviewed IDX exchange calendar.
+This layer never writes data or infers an implicit universe.
 """
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from src.data.idx_trading_calendar import require_idx_trading_day
 from src.data.market_data_contract import CanonicalOhlcvBatch
 from src.data.ohlcv_freshness import assess_ohlcv_freshness
 from src.data.ohlcv_repository import fetch_ohlcv_batch
@@ -25,7 +27,7 @@ def build_staging_freshness_report(
 ) -> dict:
     """Fetch one bounded STAGING snapshot and assess an approved ticker list.
 
-    `expected_trade_date` must be supplied from an authoritative BEI calendar.
+    `expected_trade_date` must be a trading date in a reviewed IDX calendar.
     `approved_tickers` must be the reviewed ordinary-share allowlist; this
     function deliberately has no LQ45 or implicit-universe default.
 
@@ -42,7 +44,11 @@ def build_staging_freshness_report(
         raise ValueError("expected_trade_date must be a valid date") from exc
     if pd.isna(expected):
         raise ValueError("expected_trade_date must be a valid date")
-    expected = expected.date().isoformat()
+
+    # Reject weekends, exchange holidays, and dates outside reviewed calendar
+    # coverage before any database fetch is attempted.
+    expected_day = require_idx_trading_day(expected.date())
+    expected = expected_day.isoformat()
 
     tickers = sorted({
         str(ticker).strip().upper()
@@ -76,4 +82,9 @@ def build_staging_freshness_report(
     report["source_version"] = batch.provenance.source_version
     report["fetched_at"] = batch.provenance.fetched_at.isoformat()
     report["read_only"] = True
+    report["calendar_source"] = (
+        "Peng-00171/BEI.POP/09-2025"
+        if expected.startswith("2026-")
+        else "Peng-00169/BEI.POP/09-2026"
+    )
     return report
