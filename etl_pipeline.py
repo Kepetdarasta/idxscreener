@@ -51,8 +51,8 @@ logger = logging.getLogger(__name__)
 # KONEKSI DATABASE
 # =============================================================================
 
-STAGING_WRITER_HOST = "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech"
-STAGING_WRITER_USER = "neondb_owner"
+STAGING_WRITER_HOST = "ep-odd-voice-aoif6u87-pooler.c-2.ap-southeast-1.aws.neon.tech"
+STAGING_WRITER_USER = "hybrid_staging_etl"
 STAGING_DATABASE_NAME = "neondb"
 
 
@@ -125,6 +125,28 @@ def _load_stock_master() -> dict:
                 r["subsector"].strip() or None,
             )
     return master
+
+
+def validate_existing_master(conn, tickers: list[str]) -> None:
+    """Validate the already-reviewed STAGING master without changing it."""
+    expected = sorted({str(code).strip().upper() for code in tickers if str(code).strip()})
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT stock_code FROM public.stocks "
+            "WHERE is_active = TRUE AND stock_code = ANY(%s)",
+            (expected,),
+        )
+        present = {str(row[0]).strip().upper() for row in cur.fetchall()}
+    missing = sorted(set(expected) - present)
+    if missing:
+        raise RuntimeError(
+            "ETL diblokir: ticker belum tersedia sebagai saham aktif di master STAGING: "
+            + ", ".join(missing[:20])
+        )
+    logger.info(
+        "Master STAGING tervalidasi: %d/%d saham aktif; tidak ada perubahan master.",
+        len(present), len(expected),
+    )
 
 
 def sync_stocks(conn, tickers: list[str]) -> None:
@@ -516,10 +538,9 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
     trade_date = trade_date or date.today()
     started_at = datetime.now()
 
-    # Skip weekend
-    if trade_date.weekday() >= 5:
-        logger.info(f"Skip {trade_date} — hari libur (weekend)")
-        return True
+    # Validate the official IDX exchange calendar before opening a writer connection.
+    from src.data.idx_trading_calendar import require_idx_trading_day
+    require_idx_trading_day(trade_date)
 
     # Load tickers dari config jika tidak diisi
     if tickers is None:
@@ -542,8 +563,8 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
         validate_staging_readonly_config()
         conn = get_conn()
 
-        # Step 1 — Master saham
-        sync_stocks(conn, tickers)
+        # Step 1 — Validate the existing master; never perform ticker-only imports.
+        validate_existing_master(conn, tickers)
 
         # Step 2 — OHLCV
         n_ohlcv = fetch_and_save_ohlcv(conn, tickers, trade_date)
