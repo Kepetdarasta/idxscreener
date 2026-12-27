@@ -84,3 +84,19 @@ Detailed record: `docs/ohlcv-write-block-20261227.md`.
 
 Re-enable requires an authorized field dictionary and usage rights, multi-date official sample reconciliation, a chosen price/volume contract, explicit provenance statuses, tested writer/repository/API/UI behavior, a reviewed dry run, and separate owner approval for any STAGING write.
 
+## Addendum — official IDX data acquisition plan (2026-12-27)
+
+Reviewed the current IDX Data Services site and 2027 catalogue. The product map now identifies:
+- IDX Equity Delayed Order for security type, board, status, shares-per-lot, official EOD OHLCV, traded value/frequency, and trade/order fields with broker/investor-type identifiers.
+- IDX Equity EoD for Broker Statistics and Trading Summary by Investor.
+- IDX Equity EoD Recapitulation as a narrower investor-summary/recapitulation option.
+- IDX Data Reference for Enterprise for financial statements, corporate actions, listed-company routine reports, material disclosures, and suspension/unsuspension reports.
+
+The catalogue states that the revised product catalogue, license fees, and general terms take effect 1 January 2027. It distinguishes public Display use from internal-only Non-Display use. Since IDX Screener has a public website, the exact rights for raw market fields and derived indicators/signals must be confirmed in writing. No product has been selected or purchased.
+
+Published local fee references in the 2027 catalogue include IDR 11,000,000/month main connection for IDX Equity EoD, IDR 1,400,000/month main connection for IDX Equity EoD Recapitulation, and IDR 20,000,000/month main connection for IDX Data Reference for Enterprise. These are catalogue figures, not a project quote; connection, tax, onboarding, usage, and redistribution costs require confirmation.
+
+Detailed procurement sequence and vendor questions: `docs/idx-data-acquisition-plan-20261227.md`.
+
+No email was sent, no subscription purchased, no feed credentials requested, and no database/Production action performed.
+
