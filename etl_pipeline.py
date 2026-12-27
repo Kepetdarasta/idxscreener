@@ -168,89 +168,21 @@ def sync_stocks(conn, tickers: list[str]) -> None:
 # =============================================================================
 
 def fetch_and_save_ohlcv(conn, tickers: list[str], trade_date: date) -> int:
+    """Block unverified Yahoo OHLCV writes until source semantics are approved.
+
+    The current Yahoo path uses adjusted OHLC and unverified volume units, while
+    the database schema has no row-level provenance. Writing another batch would
+    mix incompatible/unknown observations and could corrupt volume-dependent
+    analysis. Keep this gate closed until an authorized source contract, sample
+    reconciliation, provenance schema, and explicit owner approval are complete.
     """
-    Fetch OHLCV dari yfinance untuk trade_date, simpan ke daily_ohlcv.
-    Return jumlah baris yang berhasil disimpan.
-    """
-    logger.info(f"[2/4] Fetch OHLCV — {trade_date}")
+    raise RuntimeError(
+        "OHLCV WRITE BLOCKED: Yahoo Finance price-adjustment and IDX volume-unit "
+        "semantics are not reconciled; value/frequency provenance is unavailable. "
+        "Do not ingest or backfill until the approved canonical source contract "
+        "and provenance implementation are in place."
+    )
 
-    try:
-        import yfinance as yf
-    except ImportError:
-        logger.error("yfinance belum terinstall: pip install yfinance")
-        return 0
-
-    # yfinance butuh range start..end+1 untuk data satu hari
-    start = trade_date
-    end   = trade_date + timedelta(days=1)
-
-    tickers_yf = [f"{t}.JK" for t in tickers]
-    logger.info(f"       Download {len(tickers_yf)} ticker dari yfinance...")
-
-    try:
-        raw = yf.download(
-            tickers_yf,
-            start=start,
-            end=end,
-            auto_adjust=True,
-            progress=False,
-            group_by="ticker",
-        )
-    except Exception as e:
-        logger.error(f"       yfinance error: {e}")
-        return 0
-
-    if raw.empty:
-        logger.warning(f"       Tidak ada data OHLCV untuk {trade_date} (hari libur/weekend?)")
-        return 0
-
-    rows = []
-    for ticker in tickers:
-        ticker_yf = f"{ticker}.JK"
-        try:
-            if len(tickers) == 1:
-                df_t = raw
-            else:
-                df_t = raw[ticker_yf] if ticker_yf in raw.columns.get_level_values(0) else pd.DataFrame()
-
-            if df_t.empty:
-                continue
-
-            row = df_t.iloc[0]
-            rows.append((
-                ticker.upper(),
-                trade_date,
-                float(row.get("Open",   0) or 0),
-                float(row.get("High",   0) or 0),
-                float(row.get("Low",    0) or 0),
-                float(row.get("Close",  0) or 0),
-                int(row.get("Volume",   0) or 0),
-                0,   # value — tidak tersedia di yfinance, isi 0
-                0,   # frequency — tidak tersedia di yfinance, isi 0
-            ))
-        except Exception as e:
-            logger.warning(f"       {ticker}: skip — {e}")
-
-    if not rows:
-        logger.warning("       Tidak ada baris OHLCV valid.")
-        return 0
-
-    with conn.cursor() as cur:
-        execute_values(cur, """
-            INSERT INTO daily_ohlcv
-                (stock_code, trade_date, open_price, high_price, low_price,
-                 close_price, volume, value, frequency)
-            VALUES %s
-            ON CONFLICT (stock_code, trade_date) DO UPDATE SET
-                open_price  = EXCLUDED.open_price,
-                high_price  = EXCLUDED.high_price,
-                low_price   = EXCLUDED.low_price,
-                close_price = EXCLUDED.close_price,
-                volume      = EXCLUDED.volume
-        """, rows)
-    conn.commit()
-    logger.info(f"       OHLCV tersimpan: {len(rows)} saham")
-    return len(rows)
 
 def fetch_and_save_index(conn, code: str = "IHSG", symbol: str = "^JKSE", period: str = "6mo") -> int:
     """Simpan penutupan harian IHSG ke market_index. Tidak kritis: gagal -> peringatan saja."""
