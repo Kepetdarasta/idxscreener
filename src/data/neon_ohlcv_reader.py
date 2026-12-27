@@ -21,6 +21,7 @@ READONLY_ROLE = "hybrid_preview_ro"
 READONLY_HOSTS = {
     "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech",
     "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech",
+    "ep-odd-voice-aoif6u87-pooler.c-2.ap-southeast-1.aws.neon.tech",
 }
 
 
