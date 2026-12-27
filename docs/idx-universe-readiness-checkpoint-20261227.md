@@ -103,3 +103,18 @@ No email was sent, no subscription purchased, no feed credentials requested, and
 ### Fee clarification
 
 The catalogue also specifies a security deposit equal to 300% of the applicable subscription fee and a one-month free trial for a new subscription. The extracted product fee table does not make the billing period sufficiently clear, so the written quote must confirm the period and all additional charges.
+
+
+## Addendum — module readiness audit (2026-12-27)
+
+Audited the repository at commit `ebbeed62f09d050688012c4a649ff29da340f8fc` across `schema_v2.sql`, legacy Streamlit data access/dashboard, current Next.js data/API/pages, ETL and signal modules.
+
+- Fundamental Analysis: not implemented; no normalized statements, filing ingestion, API or page found.
+- Financial Ratio & Valuation: not implemented; no formula/service/API/page found. Depends on validated statements and a documented price/share-count basis.
+- Foreign Flow: legacy Streamlit chart/query scaffold exists, but `get_foreign_flow()` queries `foreign_flow` which is absent from `schema_v2.sql`; query errors are caught and returned as an empty DataFrame. The legacy UI/documentation references foreign-flow metrics, but no validated ingestion/data contract was found. Current Next.js detail does not expose the feature.
+- Broker Summary: no validated adapter, schema, ingestion, API or page found.
+- Actual Portfolio Tracking: no private holdings/transaction/cash ledger, API or page found; swing signals/backtest artifacts are not actual portfolio positions.
+
+This is a source-code audit only; no database was queried or changed. Detailed evidence, blockers and implementation sequence: `docs/module-readiness-audit-20261227.md`.
+
+Next order: source dictionaries/samples/rights → provenance model → fundamentals → ratios/valuation → foreign flow and broker summary → private portfolio ledger → Preview acceptance tests. No source purchase, external email, migration, ETL, merge or Production promotion was performed. Existing Yahoo OHLCV writer gate remains in place.
