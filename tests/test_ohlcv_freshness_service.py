@@ -49,6 +49,7 @@ class OhlcvFreshnessServiceTests(unittest.TestCase):
         self.assertEqual(report["expected_ticker_count"], 2)
         self.assertEqual(report["fresh_ticker_count"], 1)
         self.assertTrue(report["read_only"])
+        self.assertEqual(report["calendar_source"], "Peng-00171/BEI.POP/09-2025")
 
     def test_rejects_yahoo_or_other_source_provenance_without_retry(self):
         calls = []
@@ -76,6 +77,46 @@ class OhlcvFreshnessServiceTests(unittest.TestCase):
     def test_requires_authoritative_date_input(self):
         with self.assertRaisesRegex(ValueError, "valid date"):
             build_staging_freshness_report("not-a-date", ["BBCA"], fetcher=lambda *a, **k: None)
+
+    def test_rejects_weekend_before_fetch(self):
+        calls = []
+        with self.assertRaisesRegex(ValueError, "WEEKEND"):
+            build_staging_freshness_report(
+                "2026-12-27", ["BBCA"],
+                fetcher=lambda *a, **k: calls.append("called"),
+            )
+        self.assertEqual(calls, [])
+
+    def test_rejects_exchange_holiday_before_fetch(self):
+        calls = []
+        with self.assertRaisesRegex(ValueError, "EXCHANGE_HOLIDAY"):
+            build_staging_freshness_report(
+                "2027-01-05", ["BBCA"],
+                fetcher=lambda *a, **k: calls.append("called"),
+            )
+        self.assertEqual(calls, [])
+
+    def test_rejects_unsupported_calendar_year_before_fetch(self):
+        calls = []
+        with self.assertRaisesRegex(ValueError, "UNSUPPORTED_CALENDAR"):
+            build_staging_freshness_report(
+                "2028-01-03", ["BBCA"],
+                fetcher=lambda *a, **k: calls.append("called"),
+            )
+        self.assertEqual(calls, [])
+
+    def test_accepts_valid_2027_exchange_date(self):
+        calls = []
+
+        def fake_fetcher(tickers, **kwargs):
+            calls.append(kwargs)
+            return make_batch()
+
+        report = build_staging_freshness_report(
+            "2027-01-04", ["BBCA"], fetcher=fake_fetcher
+        )
+        self.assertEqual(calls[0]["end_date"], "2027-01-04")
+        self.assertEqual(report["calendar_source"], "Peng-00169/BEI.POP/09-2026")
 
     def test_no_fetch_or_write_callback_is_exposed(self):
         # The only injected side-effect boundary is a fetcher; this module
