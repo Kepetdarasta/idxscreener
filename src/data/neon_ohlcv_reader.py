@@ -18,14 +18,21 @@ from src.data.ohlcv_repository import normalize_bars
 
 READONLY_ENV = "STAGING_OHLCV_READONLY_DATABASE_URL"
 READONLY_ROLE = "hybrid_preview_ro"
+READONLY_HOSTS = {
+    "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech",
+    "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech",
+}
 
 
 def _validate_readonly_url(url: str) -> None:
     parsed = urlsplit(url)
     if parsed.scheme not in ("postgres", "postgresql"):
         raise EnvironmentError(f"{READONLY_ENV} must use postgres:// or postgresql://")
-    if not parsed.hostname or not parsed.hostname.endswith(".neon.tech"):
-        raise EnvironmentError("Refusing OHLCV read: host is not a Neon endpoint.")
+    hostname = (parsed.hostname or "").lower()
+    if hostname not in READONLY_HOSTS:
+        raise EnvironmentError(
+            "Refusing OHLCV read: host is not an approved Neon STAGING endpoint."
+        )
     database = unquote(parsed.path.lstrip("/"))
     if database != "neondb":
         raise EnvironmentError("Refusing OHLCV read: database must be neondb.")
