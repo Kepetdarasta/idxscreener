@@ -11,6 +11,8 @@ export function useMaPrefs() {
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+      // Hydrate browser-persisted preferences after mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPrefs({ ma5: v.ma5 === true, ma20: v.ma20 === true });
     } catch { /* storage diblokir / isi rusak: pakai bawaan */ }
   }, []);

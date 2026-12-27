@@ -21,6 +21,7 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import pandas as pd
 import psycopg2
@@ -50,12 +51,56 @@ logger = logging.getLogger(__name__)
 # KONEKSI DATABASE
 # =============================================================================
 
+STAGING_WRITER_HOST = "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech"
+STAGING_WRITER_USER = "neondb_owner"
+STAGING_DATABASE_NAME = "neondb"
+
+
 def get_conn():
-    """Buat koneksi baru ke Neon PostgreSQL."""
-    url = os.getenv("DATABASE_URL")
+    """Connect only to the pinned Neon STAGING writer endpoint and role."""
+    target = os.getenv("IDX_ETL_TARGET", "").strip().upper()
+    if target != "STAGING":
+        raise EnvironmentError(
+            "ETL diblokir: set IDX_ETL_TARGET=STAGING untuk mengizinkan koneksi staging."
+        )
+
+    url = os.getenv("STAGING_DATABASE_URL")
     if not url:
-        raise EnvironmentError("DATABASE_URL tidak ditemukan di .env")
-    return psycopg2.connect(url)
+        raise EnvironmentError(
+            "ETL diblokir: STAGING_DATABASE_URL tidak ditemukan. DATABASE_URL tidak digunakan."
+        )
+
+    # Reject wrong targets before opening a network connection.
+    parsed = urlparse(url)
+    if parsed.scheme not in ("postgres", "postgresql"):
+        raise EnvironmentError("ETL diblokir: STAGING_DATABASE_URL harus berupa URL PostgreSQL.")
+    if (parsed.hostname or "").lower() != STAGING_WRITER_HOST:
+        raise EnvironmentError("ETL diblokir: hostname bukan endpoint Neon STAGING yang diizinkan.")
+    if parsed.username != STAGING_WRITER_USER:
+        raise EnvironmentError("ETL diblokir: username bukan role writer STAGING yang diizinkan.")
+    if parsed.path.lstrip("/").split("?", 1)[0] != STAGING_DATABASE_NAME:
+        raise EnvironmentError("ETL diblokir: database pada URL harus neondb.")
+
+    conn = psycopg2.connect(url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_database(), current_user")
+            database_name, current_user = cur.fetchone()
+
+        connected_host = (getattr(getattr(conn, "info", None), "host", None) or "").lower()
+        if database_name != STAGING_DATABASE_NAME:
+            raise EnvironmentError(
+                f"ETL diblokir: database target harus {STAGING_DATABASE_NAME} (STAGING), "
+                f"ditemukan {database_name!r}."
+            )
+        if current_user != STAGING_WRITER_USER:
+            raise EnvironmentError("ETL diblokir: current_user bukan role writer STAGING yang diizinkan.")
+        if connected_host != STAGING_WRITER_HOST:
+            raise EnvironmentError("ETL diblokir: host koneksi aktif bukan endpoint Neon STAGING yang diizinkan.")
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 # =============================================================================
@@ -83,37 +128,18 @@ def _load_stock_master() -> dict:
 
 
 def sync_stocks(conn, tickers: list[str]) -> None:
+    """Block legacy ticker-only master writes until verified universe import is integrated.
+
+    A ticker list (including LQ45) is not evidence of ordinary-share class or
+    current listing status. Use src.universe.import_plan with issuer-specific
+    provenance and a separately reviewed staging writer once schema mapping is
+    approved. This legacy path intentionally performs no SQL.
     """
-    Upsert ticker ke tabel stocks dengan nama & sektor dari stocks_master.csv.
-    Ticker yang tidak ada di CSV tetap masuk (nama = kode) dan tidak menimpa
-    nama/sektor yang sudah terisi sebelumnya.
-    """
-    logger.info(f"[1/4] Sync master saham — {len(tickers)} ticker")
-    master = _load_stock_master()
-
-    rows = []
-    for t in tickers:
-        code = t.upper()
-        name, sector, sub = master.get(code, (code, None, None))
-        rows.append((code, name, sector, sub, True))
-
-    missing = [t.upper() for t in tickers if t.upper() not in master]
-    if missing:
-        logger.warning(f"       {len(missing)} ticker belum ada di stocks_master.csv: {missing}")
-
-    with conn.cursor() as cur:
-        execute_values(cur, """
-            INSERT INTO stocks (stock_code, stock_name, sector, subsector, is_active)
-            VALUES %s
-            ON CONFLICT (stock_code) DO UPDATE SET
-                stock_name = CASE WHEN EXCLUDED.stock_name = EXCLUDED.stock_code
-                                  THEN stocks.stock_name ELSE EXCLUDED.stock_name END,
-                sector     = COALESCE(EXCLUDED.sector, stocks.sector),
-                subsector  = COALESCE(EXCLUDED.subsector, stocks.subsector),
-                updated_at = NOW()
-        """, rows)
-    conn.commit()
-    logger.info("       Sync selesai.")
+    raise RuntimeError(
+        "Legacy sync_stocks diblokir: ticker-only upsert tidak memenuhi "
+        "ordinary-share admission gate. Master import menunggu bukti per emiten "
+        "dan writer Neon STAGING yang telah diaudit."
+    )
 
 # =============================================================================
 # STEP 2 — FETCH & SIMPAN OHLCV
@@ -290,7 +316,29 @@ def run_screener_and_save(conn, tickers: list[str], trade_date: date) -> pd.Data
         logger.error("Tidak bisa import screener — pastikan path benar")
         return pd.DataFrame()
 
-    df = run_all(tickers=tickers, use_cache=False, save_output=False, as_of_date=trade_date)
+    # Re-read the just-persisted OHLCV from Neon STAGING. The database is the
+    # canonical source consumed by the dashboard and every strategy; Yahoo is
+    # only the ingestion provider in fetch_and_save_ohlcv().
+    from src.data.neon_ohlcv_reader import fetch_neon_staging_ohlcv
+
+    batch = fetch_neon_staging_ohlcv(tickers, end_date=trade_date)
+    logger.info(
+        "       Strategy source: %s; price adjustment=%s; volume unit=%s",
+        batch.provenance.source,
+        batch.provenance.price_adjustment,
+        batch.provenance.volume_unit,
+    )
+    if not batch.bars:
+        logger.warning("       Tidak ada OHLCV pada Neon STAGING untuk screening.")
+        return pd.DataFrame()
+
+    df = run_all(
+        tickers=tickers,
+        use_cache=False,
+        save_output=False,
+        as_of_date=trade_date,
+        ohlcv=batch.bars,
+    )
     df = one_signal_per_ticker(df)    
     df = _wyckoff_only(df)
     if df.empty:
@@ -488,6 +536,10 @@ def run_pipeline(trade_date: date = None, tickers: list[str] = None) -> bool:
 
     conn = None
     try:
+        # Fail before any database write if the separate read-only strategy
+        # credential is not configured for the selected STAGING environment.
+        from src.data.neon_ohlcv_reader import validate_staging_readonly_config
+        validate_staging_readonly_config()
         conn = get_conn()
 
         # Step 1 — Master saham

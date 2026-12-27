@@ -15,7 +15,12 @@ export default function Watchlist() {
 
   useEffect(() => {
     if (!ready) return;
-    if (!key) { setRows([]); return; }
+    if (!key) {
+      // Reset the derived list when the browser watchlist becomes empty.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRows([]);
+      return;
+    }
     const ctrl = new AbortController();
     setLoading(true);
     fetch(`/api/stocks?codes=${encodeURIComponent(key)}`, { signal: ctrl.signal })

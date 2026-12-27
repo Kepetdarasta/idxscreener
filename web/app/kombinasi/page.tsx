@@ -1,78 +1,117 @@
 import Link from "next/link";
-import { CATEGORIES, ComboCategory, combine } from "@/lib/combo";
-import { getStockRows } from "@/lib/data";
-import { idr, pct } from "@/lib/format";
-import { phaseOf } from "@/lib/phases";
-import { getSwingTrades } from "@/lib/swing";
+import { getCombinedRanking, CombinedCategory } from "@/lib/combined";
+import { idr } from "@/lib/format";
 
 export const revalidate = 900;
 
-const tagClass: Record<ComboCategory, string> = { kuat: "tag ok", awal: "tag", fase: "tag", waspada: "tag warn" };
+const CATEGORIES: Record<CombinedCategory, { label: string; description: string }> = {
+  konfirmasi_kuat: {
+    label: "Konfirmasi kuat",
+    description: "ADMD Mark Up dan Swing bullish terkonfirmasi, tanpa tanda risiko yang terdeteksi.",
+  },
+  konfirmasi_awal: {
+    label: "Konfirmasi awal",
+    description: "ADMD dan Swing sama-sama bullish, tetapi belum keduanya mencapai konfirmasi penuh.",
+  },
+  pantau: {
+    label: "Pantau",
+    description: "Hanya satu dari dua sistem yang memberikan sinyal bullish.",
+  },
+  waspada: {
+    label: "Waspada",
+    description: "Ada sinyal bearish, harga di bawah MA50, atau belum ada sinyal bullish.",
+  },
+};
+const ORDER: CombinedCategory[] = ["konfirmasi_kuat", "konfirmasi_awal", "pantau", "waspada"];
+const tagClass: Record<CombinedCategory, string> = {
+  konfirmasi_kuat: "tag ok",
+  konfirmasi_awal: "tag",
+  pantau: "tag",
+  waspada: "tag warn",
+};
+const signalLabel = (signal: string | null) => {
+  if (!signal) return "–";
+  return signal.replaceAll("_", " ");
+};
 
 export default async function Kombinasi({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams;
-  const [{ rows, screenDate }, trades] = await Promise.all([getStockRows(), getSwingTrades()]);
-
-  if (trades === null) {
-    return (
-      <main>
-        <h1>Kombinasi</h1>
-        <p className="empty">Data posisi swing belum tersedia. Jalankan migrasi <code>006_swing_trades.sql</code> lalu <code>etl_swing.py</code>.</p>
-      </main>
-    );
-  }
-
-  const all = combine(rows, trades);
-  const keys = Object.keys(CATEGORIES) as ComboCategory[];
-  const counts = Object.fromEntries(keys.map((k) => [k, all.filter((r) => r.category === k).length])) as Record<ComboCategory, number>;
-  const cur = view && (keys as string[]).includes(view) ? (view as ComboCategory) : null;
-  const list = all.filter((r) => !cur || r.category === cur);
+  const [{ view }, result] = await Promise.all([searchParams, getCombinedRanking()]);
+  const selected = view && ORDER.includes(view as CombinedCategory) ? view as CombinedCategory : null;
+  const counts = Object.fromEntries(ORDER.map((category) => [
+    category, result.rows.filter((row) => row.category === category).length,
+  ])) as Record<CombinedCategory, number>;
+  const rows = result.rows.filter((row) => !selected || row.category === selected);
 
   return (
     <main className="wide">
-      <h1>Kombinasi</h1>
+      <h1>Kombinasi ADMD + Swing</h1>
       <p className="muted lead">
-        Menyandingkan dua sistem: fase siklus (ADMD) dan posisi swing MA5/MA20 + MACD{screenDate ? ` · penutupan ${screenDate}` : ""}.
-        Saham yang kedua sistemnya searah sejalan secara indikator; pengujian historis belum menunjukkan bahwa itu memperbaiki hasil.
+        Ranking dihitung langsung dari OHLCV Neon dengan aturan detektor ADMD dan Swing yang sama dengan engine Python.
+        {result.asOfDate ? ` · tanggal screening ${result.asOfDate}` : ""}
       </p>
 
+      <div className="rule">
+        <p><b>Sumber:</b> <code>daily_ohlcv</code> Neon · <b>Data aktif:</b> {result.eligibleTickers} dari {result.loadedTickers} saham dengan candle positif pada tanggal screening.</p>
+        <p><b>Policy A:</b> candle volume nol tetap tersimpan, tetapi tidak dihitung sebagai sesi indikator. Saham tanpa candle positif tepat pada tanggal screening tidak masuk ranking.</p>
+        <p><b>Skor:</b> ADMD maksimal 35 poin, Swing maksimal 35 poin, dan konfirmasi MA50 maksimal 30 poin. Skor adalah prioritas heuristik, bukan probabilitas keuntungan atau jaminan return.</p>
+      </div>
+
       <div className="cards">
-        <Link href="/kombinasi" className={`card ${!cur ? "on" : ""}`}><small>Semua kategori</small><b>{all.length}</b></Link>
-        {keys.map((k) => (
-          <Link key={k} href={`/kombinasi?view=${k}`} className={`card ${cur === k ? "on" : ""}`}>
-            <small>{CATEGORIES[k].label}</small><b className={k === "waspada" && counts[k] ? "warn" : ""}>{counts[k]}</b>
+        <Link href="/kombinasi" className={`card ${!selected ? "on" : ""}`}>
+          <small>Semua hasil</small><b>{result.rows.length}</b>
+        </Link>
+        {ORDER.map((category) => (
+          <Link key={category} href={`/kombinasi?view=${category}`} className={`card ${selected === category ? "on" : ""}`}>
+            <small>{CATEGORIES[category].label}</small>
+            <b className={category === "waspada" && counts[category] ? "warn" : ""}>{counts[category]}</b>
           </Link>
         ))}
       </div>
-      {cur && <p className="muted">{CATEGORIES[cur].desc}.</p>}
 
-      {list.length === 0 ? (
-        <p className="empty">Tidak ada saham pada kategori ini saat ini.</p>
+      {selected && <p className="muted">{CATEGORIES[selected].description}</p>}
+
+      {rows.length === 0 ? (
+        <p className="empty">{result.asOfDate ? "Belum ada saham yang menghasilkan sinyal untuk kategori ini." : "Data OHLCV belum tersedia di Neon."}</p>
       ) : (
         <div className="scroll">
           <table>
-            <thead><tr><th>Kategori</th><th>Saham</th><th>Fase ADMD</th><th>Posisi swing</th><th className="num">Harga</th><th className="num">Hari ini</th><th>Catatan</th></tr></thead>
+            <thead>
+              <tr>
+                <th className="num">Rank</th><th>Kategori</th><th>Saham</th><th>ADMD</th><th>Swing</th>
+                <th className="num">Skor</th><th className="num">Harga</th><th className="num">Stop</th>
+                <th className="num">Target</th><th>Tren MA50</th><th>Alasan / risiko</th>
+              </tr>
+            </thead>
             <tbody>
-              {list.map(({ stock: s, swing: w, category, note }) => (
-                <tr key={s.code}>
-                  <td><span className={tagClass[category]}>{CATEGORIES[category].label}</span></td>
-                  <td><Link href={`/stocks/${s.code}`}><b>{s.code}</b></Link><small className="muted">{s.name}</small></td>
-                  <td>{s.phase ? <><i className="dot" style={{ background: phaseOf(s.phase).color }} />{phaseOf(s.phase).label}<small className="muted">skor {s.score}</small></> : <span className="muted">Tanpa sinyal</span>}</td>
+              {rows.map((row) => (
+                <tr key={row.ticker}>
+                  <td className="num">{row.rank}</td>
+                  <td><span className={tagClass[row.category]}>{CATEGORIES[row.category].label}</span></td>
                   <td>
-                    {w?.status === "open" ? <>Hold <span className={(w.ret ?? 0) >= 0 ? "pos" : "neg"}>{pct(w.ret)}</span><small className="muted">sejak {w.entryDate} · {w.days} hari</small></>
-                      : w?.status === "pending" ? <>Menunggu MACD<small className="muted">MA5 cross up {w.maCrossDate}</small></>
-                      : <span className="muted">–</span>}
+                    <Link href={`/stocks/${row.ticker}`}><b>{row.ticker}</b></Link>
+                    <small className="muted">{row.name}</small>
                   </td>
-                  <td className="num">{idr(s.close)}</td>
-                  <td className={`num ${(s.chg ?? 0) >= 0 ? "pos" : "neg"}`}>{pct(s.chg)}</td>
-                  <td className="note">{note}</td>
+                  <td>{row.admdSignal ? <>{signalLabel(row.admdSignal)}<small className="muted">{row.admdStrength?.toFixed(1)}/10</small></> : <span className="muted">–</span>}</td>
+                  <td>{row.swingSignal ? <>{signalLabel(row.swingSignal)}<small className="muted">{row.swingStrength?.toFixed(1)}/10</small></> : <span className="muted">–</span>}</td>
+                  <td className="num"><b>{row.score.toFixed(1)}</b></td>
+                  <td className="num">{idr(row.close)}</td>
+                  <td className="num">{idr(row.stop)}</td>
+                  <td className="num">{idr(row.target)}</td>
+                  <td>{row.trend === "above_ma50" ? <span className="pos">Di atas</span> : row.trend === "below_ma50" ? <span className="neg">Di bawah</span> : <span className="muted">Belum cukup data</span>}</td>
+                  <td className="note">
+                    {row.reason}
+                    {row.riskFlags.length > 0 && <small className="neg">Risiko: {row.riskFlags.join(", ")}</small>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="muted fine">Penyaringan otomatis dari dua indikator berbasis harga dan volume, bukan jaminan hasil dan bukan rekomendasi investasi. Saham yang tidak masuk kategori mana pun tidak ditampilkan di sini.</p>
+
+      <p className="muted fine">
+        Ranking ini dihitung dari maksimal 100 sesi positif-volume terakhir per saham dan hanya memakai saham yang memiliki candle positif tepat pada tanggal screening. Stop dan target hanya ditampilkan jika setup Swing bullish menghasilkan level ATR. Hasil historis dan skor teknikal bukan rekomendasi beli/jual.
+      </p>
     </main>
   );
 }

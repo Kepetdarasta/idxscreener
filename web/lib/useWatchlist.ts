@@ -18,7 +18,10 @@ export function useWatchlist() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // Hydrate localStorage once the client has mounted.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setList(read());
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setReady(true);
     const on = (e: StorageEvent) => { if (e.key === KEY) setList(read()); };
     window.addEventListener("storage", on);
