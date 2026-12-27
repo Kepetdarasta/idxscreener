@@ -1,11 +1,11 @@
 const EXPECTED_ROLE = "hybrid_preview_ro";
 const EXPECTED_DATABASE = "neondb";
-// Both hostnames resolve to the same explicitly approved Neon STAGING endpoint.
-// The pooled hostname is the standard Neon integration connection host.
+// Explicitly approved Neon STAGING branch endpoints for isolated Preview environments.
 // Never broaden this to a generic *.neon.tech suffix.
 const EXPECTED_HOSTS = new Set([
   "ep-little-dawn-ao4gpkez.c-2.ap-southeast-1.aws.neon.tech",
   "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech",
+  "ep-odd-voice-aoif6u87-pooler.c-2.ap-southeast-1.aws.neon.tech",
 ]);
 
 export function assertPreviewDatabaseTarget(connectionString: string | undefined): void {
