@@ -74,3 +74,13 @@ Detailed observation and next steps: `docs/idx-public-stock-summary-observation-
 
 No source file was overwritten. No ETL, database write, Production change, or merge was performed. Universe admission remains fail-closed; all 945 dated candidates remain REVIEW_REQUIRED for instrument class, and the 946-row observation is not an import-ready snapshot.
 
+## Addendum — OHLCV write safety gate (2026-12-27)
+
+The legacy Yahoo Finance OHLCV persistence path has been disabled in the integration branch. `etl_pipeline.fetch_and_save_ohlcv()` now fails closed before fetching data or opening a database cursor because adjusted-price behavior, IDX volume units, row-level provenance, and value/frequency semantics are not reconciled. A regression test asserts this guard. The `schema_v2.sql` source comments were corrected to stop claiming that volume is in lots and to warn that zero value/frequency can mean unavailable.
+
+This is not a database migration: `schema_v2.sql` was not executed, and no database column comments or rows were changed. Existing historical data remains untouched. Read-only Preview queries and Data Health remain available. No ETL was run and no schedule was resumed.
+
+Detailed record: `docs/ohlcv-write-block-20261227.md`.
+
+Re-enable requires an authorized field dictionary and usage rights, multi-date official sample reconciliation, a chosen price/volume contract, explicit provenance statuses, tested writer/repository/API/UI behavior, a reviewed dry run, and separate owner approval for any STAGING write.
+
