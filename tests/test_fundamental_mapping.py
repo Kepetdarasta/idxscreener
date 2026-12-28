@@ -1,7 +1,10 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from src.fundamentals.mapping import (\n    SourceLineItemMapping,\n    is_mapping_approved_for_period,\n)
+from src.fundamentals.mapping import (
+    SourceLineItemMapping,
+    is_mapping_approved_for_period,
+)
 
 
 def mapping(**overrides):
