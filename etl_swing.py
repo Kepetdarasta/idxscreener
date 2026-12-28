@@ -13,11 +13,12 @@
 import logging
 import sys
 from datetime import date, datetime, timedelta
+from typing import Optional
 
 import pandas as pd
 from psycopg2.extras import execute_values
 
-from etl_pipeline import get_conn, log_etl_run, sync_stocks
+from etl_pipeline import get_conn, log_etl_run
 
 logger = logging.getLogger(__name__)
 PROCESS_NAME = "swing_signals"
@@ -76,19 +77,71 @@ def save_swing_trades(conn, rows: list, as_of: date) -> int:
     return len(tuples)
 
 
-def update_trend_tracker(conn, tickers: list, trade_date: date) -> int:
+def update_trend_tracker(conn, tickers: list, trade_date: date) -> Optional[int]:
     """Lacak posisi MA5/MA20 + MACD dari histori panjang (SWING_TRACK_PERIOD) s.d. trade_date."""
-    import config as cfg
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
+    from src.data.ohlcv_repository import fetch_ohlcv_batch, get_eligible_bars
     from src.swing.trend_tracker import track_all
-    from src.utils.asof import truncate_ohlcv
 
-    ohlcv = fetch_ohlcv(tickers, period=getattr(cfg, "SWING_TRACK_PERIOD", "2y"), use_cache=False)
-    ohlcv = truncate_ohlcv(ohlcv, trade_date) if ohlcv else {}
+    batch = fetch_ohlcv_batch(
+        tickers,
+        source="neon_staging",
+        end_date=trade_date,
+    )
+    # Policy A applies to tracker inputs too: only exact-date positive-volume
+    # bars are eligible, while raw zero-volume history remains stored in Neon.
+    ohlcv = get_eligible_bars(batch.bars, trade_date) if batch.bars else {}
     if not ohlcv:
-        logger.warning("Tracker posisi: tidak ada data harga — tabel swing_trades dibiarkan apa adanya")
-        return 0
-    return save_swing_trades(conn, track_all(ohlcv), trade_date)
+        logger.warning(
+            "Tracker posisi: tidak ada bar positif pada tanggal %s dari Neon STAGING; "
+            "swing_trades dibiarkan apa adanya.",
+            trade_date,
+        )
+        return None
+
+    # save_swing_trades performs a full-table replacement. Do not replace a
+    # two-year tracker with a partial universe or shorter Neon history: that
+    # would erase or distort older positions. Every requested ticker must have
+    # an exact-date positive-volume bar and sufficient persisted history.
+    import config as cfg
+    minimum = int(getattr(cfg, "SWING_TRACK_MIN_SESSIONS", 400))
+    expected_codes = {str(code).strip().upper() for code in tickers if str(code).strip()}
+    eligible_codes = set(ohlcv)
+    missing_codes = sorted(expected_codes - eligible_codes)
+    short_history = {
+        code: len(frame)
+        for code, frame in ohlcv.items()
+        if len(frame) < minimum
+    }
+    if missing_codes or short_history:
+        missing_sample = ", ".join(missing_codes[:8]) or "-"
+        short_sample = ", ".join(
+            f"{code}={count}" for code, count in sorted(short_history.items())[:8]
+        ) or "-"
+        logger.warning(
+            "Tracker posisi tidak diperbarui: missing_exact_date=%d, short_history=%d, "
+            "minimum=%d; missing=[%s]; short=[%s]. Tabel swing_trades tidak disentuh.",
+            len(missing_codes), len(short_history), minimum,
+            missing_sample, short_sample,
+        )
+        return None
+
+    logger.info(
+        "Tracker source=%s; tickers=%d; eligible=%d; minimum_sessions=%d",
+        batch.provenance.source,
+        len(batch.bars),
+        len(ohlcv),
+        minimum,
+    )
+    rows = track_all(ohlcv)
+    # A completely empty recomputation for a non-empty universe is ambiguous:
+    # it may indicate a broken calculation or unexpected input semantics.
+    # Fail closed rather than deleting every previously persisted tracker row.
+    if expected_codes and not rows:
+        raise RuntimeError(
+            "Swing tracker menghasilkan 0 baris untuk universe yang tidak kosong; "
+            "swing_trades dipertahankan dan rekalkulasi dibatalkan."
+        )
+    return save_swing_trades(conn, rows, trade_date)
 
 
 def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
@@ -111,31 +164,49 @@ def run_swing_pipeline(trade_date: date = None, tickers: list = None) -> bool:
 
     conn = None
     try:
+        # Fail before opening the writer connection or changing swing tables.
+        from src.data.neon_ohlcv_reader import validate_staging_readonly_config
+        validate_staging_readonly_config()
         conn = get_conn()
-        sync_stocks(conn, tickers)   # jaga FK stock_code kalau swing dijalankan lebih dulu
-
-        ohlcv = load_history(tickers, as_of_date=trade_date)
+        # Swing consumes the already-reviewed stock master through daily_ohlcv.
+        # Do not invoke the legacy ticker-only master writer from this pipeline.
+        ohlcv = load_history(tickers, as_of_date=trade_date, source="neon_staging")
         if not ohlcv:
             logger.warning(f"Tidak ada bar {trade_date} (libur bursa atau yfinance gagal) — skip")
             log_etl_run(conn, trade_date, PROCESS_NAME, "partial", total=len(tickers),
-                        error="Tidak ada bar pada tanggal ini (libur bursa / yfinance gagal)",
+                        error="Tidak ada bar positif pada tanggal ini di Neon STAGING (libur bursa / OHLCV belum tersedia)",
                         started_at=started_at)
             return True
 
         df = run_swing(tickers, as_of_date=trade_date, ohlcv=ohlcv)
         n = save_swing_signals(conn, df, trade_date)
 
-        # Pelacak posisi (tahan sampai MA cross down + MACD dead cross) — kegagalan tidak membatalkan sinyal harian
+        # Tracker adalah tahap terpisah: kegagalannya tidak membatalkan sinyal
+        # harian yang sudah di-commit, tetapi harus tercermin sebagai partial.
+        tracker_error = None
         try:
             n_pos = update_trend_tracker(conn, tickers, trade_date)
-            logger.info(f"Tracker posisi swing: {n_pos} baris")
+            if n_pos is None:
+                tracker_error = (
+                    "Tracker posisi tidak diperbarui karena data STAGING tidak "
+                    "memenuhi gate; tabel swing_trades dipertahankan."
+                )
+                logger.warning(tracker_error)
+            else:
+                logger.info(f"Tracker posisi swing: {n_pos} baris")
         except Exception as e:
             conn.rollback()
-            logger.warning(f"Tracker posisi swing dilewati: {e}")
+            tracker_error = f"Tracker posisi swing gagal: {str(e)[:400]}"
+            logger.warning(tracker_error, exc_info=True)
 
-        log_etl_run(conn, trade_date, PROCESS_NAME, "success",
-                    total=len(ohlcv), success=n, started_at=started_at)
-        logger.info(f"ETL SWING SELESAI — {trade_date}: {n} sinyal dari {len(ohlcv)} saham")
+        run_status = "partial" if tracker_error else "success"
+        log_etl_run(conn, trade_date, PROCESS_NAME, run_status,
+                    total=len(ohlcv), success=n, error=tracker_error,
+                    started_at=started_at)
+        logger.info(
+            "ETL SWING SELESAI — %s: %s, %s sinyal dari %s saham",
+            trade_date, run_status, n, len(ohlcv),
+        )
         return True
 
     except Exception as e:

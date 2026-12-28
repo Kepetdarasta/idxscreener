@@ -20,6 +20,7 @@ export default function StockDetail({ data, full = false }: { data: StockDetailD
         <div>
           <h2>{data.code}</h2>
           <p className="muted">{data.name}{data.sector ? ` · ${data.sector}` : ""}</p>
+          <small className="muted">Sesi positif terakhir: {data.last.d}</small>
         </div>
         <div className="d-price">
           <b>{idr(px)}</b>
@@ -44,6 +45,7 @@ export default function StockDetail({ data, full = false }: { data: StockDetailD
       )}
 
       <PhaseChart prices={data.prices} bands={data.bands} setup={data.setup} levels={lv} />
+      <p className="muted fine">Grafik harga dan MA hanya menampilkan sesi dengan volume positif. Candle volume nol tetap tersimpan di database, tetapi tidak dianggap sebagai sesi transaksi aktif (Policy A).</p>
 
       {data.setup && (
         <>

@@ -8,14 +8,14 @@
 import logging
 from pathlib import Path
 from datetime import date
-from typing import List
+from typing import Dict, List, Optional
 import pandas as pd
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import config as cfg
 from src.signals import accumulation, distribution, markup, markdown, risk_manager
-from src.utils.asof import truncate_ohlcv
+from src.data.ohlcv_repository import get_eligible_bars, normalize_bars
 
 logger = logging.getLogger(__name__)
 
@@ -38,25 +38,44 @@ def run_all(
     use_cache: bool = True,
     save_output: bool = True,
     as_of_date: date = None,             # ← hitung sinyal "seolah-olah" pada tanggal ini (backfill)
+    ohlcv: Optional[Dict[str, pd.DataFrame]] = None,
 ) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
     tickers = tickers or cfg.DEFAULT_UNIVERSE
     logger.info(f"Screening {len(tickers)} ticker — 4 sinyal ADMD")
 
-    # 1. OHLCV
-    logger.info("Step 1/2: Download OHLCV...")
-    ohlcv = fetch_ohlcv(tickers, use_cache=use_cache)
-    if not ohlcv:
+    # 1. OHLCV: caller may supply the canonical persisted Neon batch.
+    if ohlcv is None:
+        from src.data.ohlcv_repository import fetch_ohlcv_batch
+        batch = fetch_ohlcv_batch(tickers, source="yahoo_finance", use_cache=use_cache)
+        raw_ohlcv = batch.bars
+        logger.info("Step 1/2: OHLCV source = Yahoo Finance (explicit fallback/research path).")
+    else:
+        raw_ohlcv = normalize_bars(ohlcv)
+        logger.info("Step 1/2: OHLCV source = caller-supplied canonical batch.")
+
+    if not raw_ohlcv:
         logger.error("Tidak ada data OHLCV.")
         return pd.DataFrame()
 
-    # Potong data ke as_of_date supaya backfill menghasilkan sinyal yang benar per tanggal
-    if as_of_date is not None:
-        ohlcv = truncate_ohlcv(ohlcv, as_of_date)
-        if not ohlcv:
-            logger.warning(f"Tidak ada data OHLCV sampai {as_of_date}.")
+    # Shared Policy A: exact screening-date bar with positive volume is mandatory.
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [
+            pd.Timestamp(frame.index[-1]).date()
+            for frame in raw_ohlcv.values()
+            if frame is not None and not frame.empty
+        ]
+        if not latest_dates:
             return pd.DataFrame()
+        screening_date = max(latest_dates)
+
+    ohlcv = get_eligible_bars(raw_ohlcv, screening_date)
+    if not ohlcv:
+        logger.warning(
+            f"Tidak ada saham eligible pada {screening_date} "
+            "(butuh candle exact-date dan volume > 0)."
+        )
+        return pd.DataFrame()
 
     # 2. Deteksi 4 sinyal
     logger.info("Step 2/2: Deteksi sinyal ADMD...")
@@ -101,16 +120,30 @@ def run_single(
     signal_name: str,
     tickers: List[str] = None,
     use_cache: bool = True,
+    as_of_date: date = None,
+    ohlcv: Optional[Dict[str, pd.DataFrame]] = None,
 ) -> pd.DataFrame:
-    from src.data_fetcher.yfinance_fetcher import fetch_ohlcv
-
     if signal_name not in SIGNAL_FUNCS:
         raise ValueError(f"Signal tidak dikenal: '{signal_name}'. Pilih: {list(SIGNAL_FUNCS)}")
 
     tickers = tickers or cfg.DEFAULT_UNIVERSE
-    ohlcv   = fetch_ohlcv(tickers, use_cache=use_cache)
+    if ohlcv is None:
+        from src.data.ohlcv_repository import fetch_ohlcv_batch
+        raw = fetch_ohlcv_batch(tickers, source="yahoo_finance", use_cache=use_cache).bars
+    else:
+        raw = normalize_bars(ohlcv)
+    if not raw:
+        return pd.DataFrame()
 
-    return SIGNAL_FUNCS[signal_name](ohlcv)
+    screening_date = as_of_date
+    if screening_date is None:
+        latest_dates = [pd.Timestamp(frame.index[-1]).date() for frame in raw.values() if frame is not None and not frame.empty]
+        if not latest_dates:
+            return pd.DataFrame()
+        screening_date = max(latest_dates)
+
+    eligible = get_eligible_bars(raw, screening_date)
+    return SIGNAL_FUNCS[signal_name](eligible) if eligible else pd.DataFrame()
 
 
 def print_summary(df: pd.DataFrame) -> None:

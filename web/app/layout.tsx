@@ -1,26 +1,26 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import TopNav from "@/components/TopNav";
 import { getIndexBar } from "@/lib/data";
 import { pct } from "@/lib/format";
 
-const font = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
-
 export const metadata: Metadata = {
-  title: "Siklus Saham IDX",
-  description: "Screening fase siklus saham IDX dari harga dan volume (data akhir hari).",
+  title: "IDX Screener Hybrid",
+  description: "Screener saham BEI untuk analisis siklus harga, swing, fundamental, valuasi, dan pemantauan portofolio.",
 };
+
+// Halaman membaca data Neon saat request; jangan jalankan query database saat build statis.
+export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const idx = await getIndexBar().catch(() => null);
   return (
     <html lang="id">
-      <body className={font.className}>
+      <body>
         <header className="top">
           <div className="brand">
-            <b>Siklus Saham IDX</b>
-            <span className="muted">Data akhir hari · bukan real-time</span>
+            <b>IDX Screener Hybrid</b>
+            <span className="muted">Analisis investasi + swing · data akhir hari, bukan real-time</span>
           </div>
           {idx && (
             <div className="idx" title={`IHSG per ${idx.date}`}>

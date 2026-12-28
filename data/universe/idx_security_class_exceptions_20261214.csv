@@ -1,0 +1,2 @@
+stock_code,issuer_name,instrument_class,verification_status,evidence_publisher,evidence_url,evidence_retrieved_on,scope_note
+CNTB,PT Centex Tbk,PREFERRED_SHARE,PREFERRED_SHARE_VERIFIED,IDX,https://www.idx.co.id/id/perusahaan-tercatat/daftar-efek-pemantauan-khusus,2026-12-14,"IDX explicitly identifies CNTB as Preferred Stock with special notation X; not present in 944-code 2026-12-13 candidate workbook"

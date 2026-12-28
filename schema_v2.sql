@@ -35,18 +35,18 @@ CREATE TABLE IF NOT EXISTS daily_ohlcv (
     high_price      NUMERIC(14, 2)  NOT NULL,
     low_price       NUMERIC(14, 2)  NOT NULL,
     close_price     NUMERIC(14, 2)  NOT NULL,
-    volume          BIGINT          NOT NULL DEFAULT 0,  -- dalam lot
-    value           BIGINT          NOT NULL DEFAULT 0,  -- dalam rupiah
-    frequency       INTEGER         NOT NULL DEFAULT 0,  -- jumlah transaksi
+    volume          BIGINT          NOT NULL DEFAULT 0,  -- unit sumber belum terverifikasi
+    value           BIGINT          NOT NULL DEFAULT 0,  -- provenance belum tersedia; jangan tafsirkan nol sebagai no-trade
+    frequency       INTEGER         NOT NULL DEFAULT 0,  -- provenance belum tersedia; jangan tafsirkan nol sebagai no-trade
     created_at      TIMESTAMP       NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_ohlcv_stock_date UNIQUE (stock_code, trade_date)
 );
 
 COMMENT ON TABLE daily_ohlcv IS 'Data OHLCV harian per saham (end of day)';
-COMMENT ON COLUMN daily_ohlcv.volume IS 'Volume dalam satuan lot (1 lot = 100 lembar)';
-COMMENT ON COLUMN daily_ohlcv.value IS 'Nilai transaksi dalam rupiah';
-COMMENT ON COLUMN daily_ohlcv.frequency IS 'Jumlah transaksi/frekuensi dalam sehari';
+COMMENT ON COLUMN daily_ohlcv.volume IS 'Unit volume belum terverifikasi; jangan asumsikan lot atau saham sebelum field dictionary sumber disahkan';
+COMMENT ON COLUMN daily_ohlcv.value IS 'Asal nilai transaksi belum terverifikasi; nol dapat berarti unavailable, bukan nilai transaksi nol';
+COMMENT ON COLUMN daily_ohlcv.frequency IS 'Asal frekuensi belum terverifikasi; nol dapat berarti unavailable, bukan nol transaksi';
 
 CREATE INDEX IF NOT EXISTS idx_ohlcv_stock_date ON daily_ohlcv (stock_code, trade_date DESC);
 CREATE INDEX IF NOT EXISTS idx_ohlcv_date ON daily_ohlcv (trade_date DESC);
