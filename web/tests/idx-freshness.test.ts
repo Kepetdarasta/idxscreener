@@ -4,6 +4,7 @@ import {
   assessFreshnessRows,
   getIdxCalendarDayStatus,
   getLatestCompletedIdxTradingDate,
+  isMarketDataStale,
 } from "../lib/idx-freshness.ts";
 
 const row = (overrides: Record<string, unknown> = {}) => ({
@@ -81,4 +82,11 @@ test("invalid negative volume and invalid OHLC geometry fail closed", () => {
     row({ code: "BAD", low: 9200 }),
   ], "2026-12-23");
   assert.deepEqual(result.map((item) => item.status), ["INVALID_BAR", "INVALID_BAR"]);
+});
+
+test("dashboard stale-data warning triggers for missing or behind data only", () => {
+  assert.equal(isMarketDataStale("2026-12-18", "2026-12-23"), true);
+  assert.equal(isMarketDataStale(null, "2026-12-23"), true);
+  assert.equal(isMarketDataStale("2026-12-23", "2026-12-23"), false);
+  assert.equal(isMarketDataStale("2026-12-23", null), false);
 });
