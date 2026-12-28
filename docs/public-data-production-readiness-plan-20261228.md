@@ -145,3 +145,58 @@ Review weekly during initial rollout:
 - Prioritize fixes by impact on trust and usefulness, not by adding module count.
 
 No production operation is authorized by this strategy document. PR merge, Production deployment, Production DB changes, and ETL activation still require separate explicit owner approval.
+
+
+## Phase 0 verification checkpoint — 2026-12-28 (latest)
+
+### Data freshness and coverage
+
+Read-only checks against the Neon Production branch (`br-sparkling-sea-aobq7zyr`, database `neondb`) show:
+- 45 active stocks in the Production master.
+- Latest stored OHLCV date: **2026-12-18**.
+- 44 stocks with positive volume on that date (44 rows total).
+- The reviewed IDX calendar's latest completed session before 2026-12-28 is **2026-12-23**; Production is therefore three trading sessions behind.
+- Production must not be represented as current market data until refreshed through an independently approved and validated process.
+
+Read-only checks against the dedicated Preview branch (`br-falling-dream-aojvu13q)) while connected explicitly as `hybrid_preview_ro` show:
+- 45 active stocks.
+- Latest stored OHLCV date: **2026-12-23**.
+- 45 rows on that date, 44 with positive volume and one zero-volume row, consistent with Policy A.
+- The connected role can SELECT the app's required tables/views and cannot INSERT, UPDATE, or DELETE them.
+
+### Dashboard freshness notice
+
+The integration branch now adds a visible dashboard warning whenever the latest stored OHLCV date differs from the latest completed IDX trading session. It displays the latest candle date, expected session date, and number of stocks with positive volume on the latest candle date, with a link to Data Freshness. This is intended to make stale Production data obvious without running ETL.
+
+### Database role and Vercel environment
+
+- Neon Production contains a `dashboard_ro` login role. It can CONNECT and use the public schema; it has SELECT on the dashboard's required data tables/views and no INSERT, UPDATE, or DELETE privileges on those objects.
+- The dedicated Preview deployment was verified using the explicit `hybrid_preview_ro` role, including read-only grants on all seven app data objects checked.
+- Vercel environment metadata shows `DATABASE_URL_UNPOOLED` as the Neon integration-owned Production variable and a separate custom sensitive `DATABASE_URL` configured for Production (also listed for Preview). The secret value is not exposed by metadata, and it was not decrypted or changed.
+- Application code uses `DATABASE_URL` outside Preview. Therefore the actual Production runtime hostname, database and login role remain **unverified** until a safe runtime identity check confirms that `DATABASE_URL` resolves to the Production Neon branch and `dashboard_ro`. The existence of the role and its grants alone does not prove the secret uses it.
+- No connection string, password, or secret was retrieved. No Vercel environment value was modified.
+
+### Route smoke-test evidence and limitation
+
+The currently assigned Production custom domain `https://idxscreener-five.vercel.app` still points to deployment `dpl_BmegkMKz99abrR8BN2iYWMCHqZtT`, main SHA `0c725272210a45d09e7fafd8e73b294254dc6613`. Public page checks confirmed that the old Production version renders the home page, `/all` (45 stocks), `/kombinasi`, `/heatmap`, `/watchlist`, and `/stocks/EXCL`; the rendered data is dated 2026-12-18. These checks are evidence about the current old Production release, not the new Preview candidate.
+- Latest Preview deployment for the candidate is READY at `https://idxscreener-rra56sdtx-kepet.vercel.app`, SHA `f7ea2a1d1dafda27072d9ec53825fdc82abdad44`.
+- Automated external page inspection cannot access that Preview hostname because Vercel SSO protection blocks it. Do not claim candidate route smoke tests are complete until they can be performed through an authorized browser session or equivalent authenticated check.
+
+### Rollback baseline
+
+The currently assigned Production deployment is the known rollback baseline:
+- Vercel deployment ID: `dpl_BmegkMKz99abrR8BN2iYWMCHqZtT`
+- Production URL: `https://idxscreener-rg24aftgj-kepet.vercel.app`
+- Custom aliases: `https://idxscreener-five.vercel.app`, `https://idxscreener-kepet.vercel.app`
+- Git ref/SHA: `main` / `0c725272210a45d09e7fafd8e73b294254dc6613`
+- State: READY, target Production.
+
+If a future approved release causes a regression, restore this known deployment/alias using Vercel rollback controls, verify the custom domain, and re-check read-only DB health. No rollback action was performed in this checkpoint.
+
+### Current gate decision
+
+Phase 0 remains **not release-ready** until all of the following are resolved:
+1. Verify the actual Production runtime connection as `dashboard_ro` on the Production branch without exposing credentials.
+2. Perform authenticated smoke tests against the latest Preview candidate, including the new stale-data notice and safe empty/error states.
+3. Keep the Production freshness warning visible in the release candidate; do not resume ETL merely to clear the warning.
+4. Obtain separate explicit owner approval before merging PR #4 or promoting to Production.
