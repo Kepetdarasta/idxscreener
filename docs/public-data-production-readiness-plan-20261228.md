@@ -68,3 +68,14 @@ After all required gates are evidenced, present a concise release report with ex
 ## Explicit non-goals
 
 No paid IDX products, data vendors, private broker APIs, special access, email/call outreach, paid samples, or credentials. No automatic master expansion, no speculative ordinary-share classification, no production writes, no ETL resumption, no PR merge, and no Production promotion.
+
+
+## Public Stock Summary foreign-flow lead (2026-12-28)
+
+The official public IDX Stock Summary page exposes per-stock `Foreign Buy` and `Foreign Sell` columns and a public Download control. Existing offline workbook parsing already preserves these numeric fields and their raw source labels. A focused assessment was added at `docs/public-stock-summary-foreign-flow-assessment-20261228.md`.
+
+This is a candidate for a limited public-data Foreign Flow feature, not yet an accepted data contract:
+- Historical workbook availability must be demonstrated from public downloads.
+- Units and market scope must be validated before any net-flow formula.
+- Foreign Buy/Sell must remain separate raw observations until definitions are evidenced.
+- These fields do not constitute Broker Summary and do not establish beneficial ownership.
