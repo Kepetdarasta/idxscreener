@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getMarketDataStatus, getStockRows } from "@/lib/data";
-import { getLatestCompletedIdxTradingDate } from "@/lib/idx-freshness";
+import { getLatestCompletedIdxTradingDate, isMarketDataStale } from "@/lib/idx-freshness";
 import { idr, pct } from "@/lib/format";
 import { PHASE_ORDER, phaseOf } from "@/lib/phases";
 
@@ -20,7 +20,7 @@ const MODULES = [
 export default async function Home() {
   const [{ rows, screenDate }, marketData] = await Promise.all([getStockRows(), getMarketDataStatus()]);
   const calendar = getLatestCompletedIdxTradingDate(new Date());
-  const freshnessMismatch = Boolean(calendar.expectedDate && marketData.latestCandleDate !== calendar.expectedDate);
+  const freshnessMismatch = isMarketDataStale(marketData.latestCandleDate, calendar.expectedDate);
   const signals = rows.filter((r) => r.phase);
   const counts = Object.fromEntries(PHASE_ORDER.map((phase) => [phase, signals.filter((r) => r.phase === phase).length]));
   const leaders = [...signals].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 8);
