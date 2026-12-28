@@ -118,6 +118,13 @@ class IdxStockSummaryWorkbookParserTests(unittest.TestCase):
         parsed = self.parse([sample])[0]
         self.assertIsNone(parsed["foreign_buy"])
 
+    def test_preserves_public_stock_summary_foreign_buy_sell_fields_without_reinterpretation(self):
+        parsed = self.parse([row()])[0]
+        self.assertEqual(parsed["foreign_buy"], 148500)
+        self.assertEqual(parsed["foreign_sell"], 258800)
+        self.assertEqual(parsed["source_fields"]["Foreign Buy"], 148500)
+        self.assertEqual(parsed["source_fields"]["Foreign Sell"], 258800)
+
     def test_rejects_duplicate_tickers(self):
         with self.assertRaisesRegex(ValueError, "Duplicate Stock Code"):
             self.parse([row("AALI", 1), row("aali", 2)])
