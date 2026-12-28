@@ -38,3 +38,14 @@ When IDX provides its Data Reference dictionary and sample statements:
 6. Reconcile consolidated/parent-only and original/restated reports before any schema or ingestion work.
 
 All tests for this contract are offline. No Neon access, migration, ETL, external feed, subscription, PR merge, or Production deployment is involved.
+
+
+## Addendum — effective-date enforcement (2026-12-28)
+
+Added `is_mapping_approved_for_period(mapping, period_end)`:
+- Only `APPROVED` mappings can be used.
+- Optional effective-from/effective-to dates are inclusive.
+- Pending, rejected, and not-mapped records always fail closed.
+- Tests cover pending/rejected status and periods inside/outside the approved effective range.
+
+This helper is not yet connected to ingestion or persistence; it is the gate that a future source adapter must call before canonicalizing a fact.
