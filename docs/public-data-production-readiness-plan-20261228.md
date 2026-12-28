@@ -79,3 +79,69 @@ This is a candidate for a limited public-data Foreign Flow feature, not yet an a
 - Units and market scope must be validated before any net-flow formula.
 - Foreign Buy/Sell must remain separate raw observations until definitions are evidenced.
 - These fields do not constitute Broker Summary and do not establish beneficial ownership.
+
+
+# Phased Production Release Strategy — owner decision (2026-12-28)
+
+**This section supersedes the earlier all-modules readiness interpretation.** IDX Screener may enter Production with a deliberately limited MVP. Completion of Fundamental, Valuation, Foreign Flow, Broker Summary, Portfolio Tracking, or full-universe coverage is not a prerequisite for the first release. Each capability must be accurately labelled and gated independently.
+
+## Release principle
+
+Release the smallest useful, safe product; learn from real use; expand only when evidence and quality gates pass. Do not represent unavailable data as zero, complete coverage, or a recommendation.
+
+## Phase 0 — Production candidate hardening (now)
+
+Scope:
+- Existing dashboard, stock detail, ADMD/Siklus, Kombinasi, Data Freshness, Cross MA, Heatmap and Watchlist only where current inputs and behavior are validated.
+- Read-only use of an already-approved database target. No production DB writes or ETL activation as part of this phase.
+- Explicitly disclose the actual active universe count, screening date, last data date, freshness, and known data-source limitations on relevant screens.
+- Hide or mark unavailable unfinished modules: fundamentals, valuation, foreign flow until raw source semantics pass, broker summary, and actual portfolio ledger.
+- Keep scores and trade setups labelled heuristic/simulation, not guaranteed outcomes or personalized investment recommendations.
+
+Acceptance gates:
+1. Current code SHA has green full CI and a READY Preview.
+2. Read-only smoke tests pass for dashboard, /all, /siklus, /kombinasi, /data-health, /cross-ma, /heatmap, /watchlist, stock detail, and stock API; empty, stale, missing, and invalid-data states are safe.
+3. Production environment configuration is audited without exposing secrets; database target and role are verified read-only for the MVP.
+4. No active job, cron, route, or server action can write to Production unexpectedly; ETL schedules remain paused.
+5. A rollback target and release notes are prepared.
+6. Owner gives explicit approval for PR merge and Production deployment after receiving the exact SHA, CI, Preview, DB target/role, and rollback report.
+
+## Phase 1 — Limited Production MVP
+
+- Release the validated existing features, with the actual verified stock coverage clearly stated (currently only 45 stocks in Preview; Production coverage must be independently checked before release).
+- Treat the 45-stock set as a limited initial universe, not as the complete IDX market.
+- Keep OHLCV writer disabled until the public-source contract is validated. Do not activate scheduled ETL merely to make the dashboard look current.
+- Collect operational insight: route errors, data freshness failures, empty-result rates, slow pages, and explicit user feedback. Do not collect broker credentials, private account data, or sensitive personal data for analytics.
+- Publish a visible coverage and limitations note and a simple channel for users to report incorrect data or confusing signals.
+
+## Phase 2 — Data coverage expansion
+
+- Reconcile dated public Daftar Saham and Stock Summary snapshots.
+- Approve ordinary-share class only with explicit public evidence; preserve REVIEW_REQUIRED for unknown cases.
+- Validate public OHLCV across multiple dates/tickers, including adjustment behavior, volume units, corporate actions, and value/frequency provenance.
+- Prepare a reproducible import plan and run only after a separate STAGING write approval. Re-audit before any Production data operation.
+- Expand in measured batches; compare row counts, duplicate rates, missing-date rates, zero-volume rates, and per-stock history depth after each batch.
+
+## Phase 3 — Public-data Foreign Flow (optional capability)
+
+- Demonstrate public historical workbook availability and validate Foreign Buy/Sell field units, scope, date semantics, and null/zero behavior.
+- Until validated, display raw source observations only or keep the module unavailable. Do not infer net flow or call it broker summary.
+- Add the feature only after offline fixtures and acceptance tests pass.
+
+## Phase 4 — Fundamentals, valuation, broker information, portfolio
+
+- Fundamentals and valuation are separate later milestones requiring reliable public statements, publication-time controls, effective-dated mappings, and validated formulas.
+- Broker Summary remains unavailable unless an acceptable public source genuinely exposes broker-level data.
+- Portfolio Tracking can be built as a private user-entered ledger with explicit user control; never infer holdings from screening or trading signals.
+- Each module has its own opt-in release and test gates. None blocks the initial MVP.
+
+## Learning loop after release
+
+Review weekly during initial rollout:
+- Data freshness and coverage by date and ticker.
+- Errors, latency, uptime, and broken routes.
+- Which screens users visit and where they abandon workflows, using privacy-minimizing aggregate metrics only.
+- User-reported false positives, misleading labels, missing stocks, and confusing explanations.
+- Prioritize fixes by impact on trust and usefulness, not by adding module count.
+
+No production operation is authorized by this strategy document. PR merge, Production deployment, Production DB changes, and ETL activation still require separate explicit owner approval.
