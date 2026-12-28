@@ -98,5 +98,22 @@ class ReviewRegisterTests(unittest.TestCase):
                 load_review_register(path)
 
 
+    def test_repository_945_candidate_snapshot_fails_closed(self):
+        root = Path(__file__).resolve().parents[1]
+        register = root / "data/universe/idx_security_evidence_review_register_20261219.csv"
+        metadata = root / "data/universe/idx_company_metadata_20261219_reconciled.csv"
+        report = build_review_register_dry_run(register, metadata)
+
+        self.assertEqual(report["candidate_count"], 945)
+        self.assertEqual(report["plan"]["candidate_count"], 945)
+        self.assertEqual(report["plan"]["approved_row_count"], 0)
+        self.assertEqual(report["plan"]["excluded_count"], 945)
+        self.assertEqual(report["metadata"]["matched_candidate_count"], 945)
+        self.assertEqual(report["metadata"]["missing_stock_name_count"], 0)
+        self.assertEqual(report["metadata"]["missing_listing_board_count"], 2)
+        self.assertFalse(report["database_write_performed"])
+        self.assertFalse(report["plan"]["database_write_performed"])
+
+
 if __name__ == "__main__":
     unittest.main()
