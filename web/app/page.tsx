@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getStockRows } from "@/lib/data";
+import { getMarketDataStatus, getStockRows } from "@/lib/data";
+import { getLatestCompletedIdxTradingDate } from "@/lib/idx-freshness";
 import { idr, pct } from "@/lib/format";
 import { PHASE_ORDER, phaseOf } from "@/lib/phases";
 
@@ -17,7 +18,9 @@ const MODULES = [
 ];
 
 export default async function Home() {
-  const { rows, screenDate } = await getStockRows();
+  const [{ rows, screenDate }, marketData] = await Promise.all([getStockRows(), getMarketDataStatus()]);
+  const calendar = getLatestCompletedIdxTradingDate(new Date());
+  const freshnessMismatch = Boolean(calendar.expectedDate && marketData.latestCandleDate !== calendar.expectedDate);
   const signals = rows.filter((r) => r.phase);
   const counts = Object.fromEntries(PHASE_ORDER.map((phase) => [phase, signals.filter((r) => r.phase === phase).length]));
   const leaders = [...signals].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 8);
@@ -36,6 +39,24 @@ export default async function Home() {
           <small className="muted">Sumber harga mengikuti pipeline data yang aktif.</small>
         </div>
       </section>
+
+      {freshnessMismatch ? (
+        <section className="dashboard-disclaimer freshness-alert" role="alert">
+          <b>Data belum mencapai sesi perdagangan terakhir.</b>
+          <p>
+            Tanggal candle terbaru: <b>{marketData.latestCandleDate ?? "Belum tersedia"}</b>.
+            {" "}Target sesi BEI terakhir yang sudah selesai: <b>{calendar.expectedDate}</b>.
+            {" "}Hanya {marketData.positiveVolumeStocksOnLatestDate} saham yang memiliki volume positif pada tanggal candle terbaru.
+            {" "}Sinyal dan harga di bawah ini tidak boleh dianggap sebagai kondisi pasar terkini.
+          </p>
+          <Link href="/data-health">Periksa rincian kualitas dan kesegaran data →</Link>
+        </section>
+      ) : (
+        <p className="dashboard-disclaimer">
+          Candle terakhir: <b>{marketData.latestCandleDate ?? "Belum tersedia"}</b>.
+          {" "}Saham dengan volume positif pada tanggal tersebut: <b>{marketData.positiveVolumeStocksOnLatestDate}</b>.
+        </p>
+      )}
 
       <section className="metric-grid" aria-label="Ringkasan data">
         <div className="metric-card"><small>Saham dalam master aktif</small><b>{rows.length}</b><span className="muted">Bukan jumlah seluruh saham BEI</span></div>
