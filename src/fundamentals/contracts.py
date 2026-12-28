@@ -113,3 +113,19 @@ class FinancialStatementFact:
             raise ValueError("CURRENCY facts require an explicit currency code")
         if self.value_unit != "CURRENCY" and self.currency is not None and not self.currency.strip():
             raise ValueError("currency must be omitted or non-empty")
+
+
+def is_reported_fact_available_as_of(fact: FinancialStatementFact, as_of: datetime) -> bool:
+    """Return whether a reported numeric fact was public by an aware cutoff.
+
+    Facts without a publication timestamp fail closed. Retrieval time is not
+    substituted for publication time, because data ingestion may happen later
+    and using retrieval time can introduce historical look-ahead bias.
+    """
+    _aware(as_of, "as_of")
+    if fact.fact_status != "REPORTED" or fact.value is None:
+        return False
+    publication_at = fact.provenance.publication_at
+    if publication_at is None:
+        return False
+    return publication_at <= as_of
