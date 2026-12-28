@@ -66,3 +66,21 @@ class SourceLineItemMapping:
             _required(self.canonical_line_item_code, "canonical_line_item_code")
         elif self.canonical_line_item_code is not None:
             raise ValueError("only APPROVED mappings may carry a canonical line-item code")
+
+
+def is_mapping_approved_for_period(
+    mapping: SourceLineItemMapping,
+    period_end: date,
+) -> bool:
+    """Return whether an approved mapping applies to a report period end date.
+
+    Unreviewed/rejected mappings fail closed. Effective dates are inclusive;
+    omitted bounds mean that no bound has been supplied by the source/reviewer.
+    """
+    if mapping.status != "APPROVED":
+        return False
+    if mapping.effective_from is not None and period_end < mapping.effective_from:
+        return False
+    if mapping.effective_to is not None and period_end > mapping.effective_to:
+        return False
+    return True
