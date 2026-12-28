@@ -42,6 +42,30 @@ async function latestChanges() {
   return m;
 }
 
+export type MarketDataStatus = {
+  latestCandleDate: string | null;
+  positiveVolumeStocksOnLatestDate: number;
+};
+
+export async function getMarketDataStatus(): Promise<MarketDataStatus> {
+  const result = rows(await sql`
+    SELECT
+      to_char(MAX(trade_date), 'YYYY-MM-DD') AS latest_date,
+      (
+        SELECT COUNT(DISTINCT stock_code)
+        FROM daily_ohlcv
+        WHERE trade_date = (SELECT MAX(trade_date) FROM daily_ohlcv)
+          AND volume > 0
+      )::int AS positive_volume_stocks
+    FROM daily_ohlcv
+  `);
+  const latest = result[0];
+  return {
+    latestCandleDate: (latest?.latest_date as string | null) ?? null,
+    positiveVolumeStocksOnLatestDate: Number(latest?.positive_volume_stocks ?? 0),
+  };
+}
+
 /** Semua saham aktif + sinyal terbaru (phase/score/rr null bila tidak ada sinyal hari itu). */
 export async function getStockRows(): Promise<{ rows: StockRow[]; screenDate: string | null }> {
   const [stocks, scr, chg] = await Promise.all([
