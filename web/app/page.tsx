@@ -8,7 +8,7 @@ export const revalidate = 900;
 const MODULES = [
   { title: "Siklus ADMD", detail: "Akumulasi, mark up, distribusi, dan mark down berbasis harga dan volume.", status: "Tersedia · heuristik", href: "/siklus" },
   { title: "Data Freshness Monitor", detail: "Tanggal candle terakhir, volume nol, data tertinggal, dan saham tanpa histori.", status: "Tersedia · read-only", href: "/data-health" },
-  { title: "Swing & Cross MA", detail: "Pemantauan MA5/MA20, MACD, dan status posisi simulasi.", status: "Tersedia · perlu validasi strategi", href: "/cross-ma" },
+  { title: "Swing & Cross MA", detail: "Ditangguhkan sampai sumber histori, harga, dan status posisi dapat direkonsiliasi.", status: "Belum masuk MVP · validasi data", href: null },
   { title: "Kombinasi indikator", detail: "Ranking gabungan ADMD + Swing dari OHLCV Neon dengan skor dan alasan yang dapat ditelusuri.", status: "Tersedia · ranking heuristik", href: "/kombinasi" },
   { title: "Fundamental analysis", detail: "Laporan keuangan, pertumbuhan, profitabilitas, dan kualitas bisnis.", status: "Belum tersedia", href: null },
   { title: "Financial ratio & valuation", detail: "Rasio sektoral, valuasi, dan perbandingan harga wajar.", status: "Belum tersedia", href: null },
