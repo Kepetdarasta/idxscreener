@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from src.fundamentals.mapping import SourceLineItemMapping
+from src.fundamentals.mapping import (\n    SourceLineItemMapping,\n    is_mapping_approved_for_period,\n)
 
 
 def mapping(**overrides):
@@ -71,6 +71,42 @@ class SourceLineItemMappingTests(unittest.TestCase):
                 effective_from=date(2026, 12, 31),
                 effective_to=date(2026, 1, 1),
             )
+
+    def test_pending_mapping_is_never_usable(self):
+        self.assertFalse(is_mapping_approved_for_period(mapping(), date(2026, 9, 30)))
+
+    def test_approved_mapping_is_usable_inside_effective_dates(self):
+        row = mapping(
+            status="APPROVED",
+            canonical_line_item_code="CANONICAL_REVENUE",
+            reviewer_id="reviewer-1",
+            reviewed_at=datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc),
+            evidence_ref="fixture:statement:line-001",
+            effective_from=date(2026, 1, 1),
+            effective_to=date(2026, 12, 31),
+        )
+        self.assertTrue(is_mapping_approved_for_period(row, date(2026, 9, 30)))
+
+    def test_approved_mapping_outside_effective_dates_is_not_usable(self):
+        row = mapping(
+            status="APPROVED",
+            canonical_line_item_code="CANONICAL_REVENUE",
+            reviewer_id="reviewer-1",
+            reviewed_at=datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc),
+            evidence_ref="fixture:statement:line-001",
+            effective_from=date(2026, 7, 1),
+            effective_to=date(2026, 12, 31),
+        )
+        self.assertFalse(is_mapping_approved_for_period(row, date(2026, 3, 31)))
+
+    def test_rejected_mapping_is_never_usable(self):
+        row = mapping(
+            status="REJECTED",
+            reviewer_id="reviewer-1",
+            reviewed_at=datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc),
+            evidence_ref="fixture:statement:line-001",
+        )
+        self.assertFalse(is_mapping_approved_for_period(row, date(2026, 9, 30)))
 
     def test_source_label_is_preserved(self):
         row = mapping(source_line_item_label="  Exact source wording  ")
