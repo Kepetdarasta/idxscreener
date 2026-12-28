@@ -67,3 +67,14 @@ Each fact carries:
 ## Verification
 
 The contract tests are offline and do not connect to Neon or any external source. CI is the required execution path for the branch. No ETL, migration, subscription, email, PR merge, or Production action is part of this foundation work.
+
+
+## Addendum — point-in-time availability guard (2026-12-28)
+
+Added `is_reported_fact_available_as_of(fact, as_of)` to the source-neutral contract:
+- A numeric fact is eligible only when its status is `REPORTED`, it has a numeric value, and its source publication timestamp is known and no later than the screening cutoff.
+- A missing publication timestamp fails closed; retrieval time is never substituted for publication time.
+- An unavailable/not-reported fact is never treated as a numeric fact.
+- Tests cover exact publication cutoff, one minute before publication, missing publication timestamp, non-reported facts, and timezone-aware cutoff.
+
+This guard is a reusable primitive for historical screening/backtests and does not yet connect to the screening engine or database. A full as-of engine still needs issuer filing versioning, restatement handling, source correction policy, and integration tests.
