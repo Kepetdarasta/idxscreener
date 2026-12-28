@@ -159,3 +159,7 @@ main.guide { max-width:900px; }
   .module-grid { grid-template-columns:1fr; }
   .section-heading { align-items:flex-start; flex-direction:column; }
 }
+
+.freshness-alert { border-left-color:#e8c15c; color:var(--ink); }
+.freshness-alert p { margin:6px 0; color:var(--muted); }
+.freshness-alert a { display:inline-block; margin-top:4px; font-weight:600; }
