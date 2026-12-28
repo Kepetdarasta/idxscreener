@@ -79,6 +79,34 @@ class FinancialStatementContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "currency code"):
             fact(currency=None)
 
+    def test_point_in_time_fact_is_available_at_publication_cutoff(self):
+        row = fact()
+        cutoff = datetime(2026, 12, 26, 8, 0, tzinfo=timezone.utc)
+        self.assertTrue(is_reported_fact_available_as_of(row, cutoff))
+
+    def test_point_in_time_fact_is_not_available_before_publication(self):
+        row = fact()
+        cutoff = datetime(2026, 12, 26, 7, 59, tzinfo=timezone.utc)
+        self.assertFalse(is_reported_fact_available_as_of(row, cutoff))
+
+    def test_missing_publication_timestamp_fails_closed(self):
+        row = fact(provenance=FinancialSourceProvenance(
+            provider="fixture-provider",
+            product="fixture-financial-statements",
+            retrieved_at=datetime(2026, 12, 27, 10, 0, tzinfo=timezone.utc),
+        ))
+        cutoff = datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc)
+        self.assertFalse(is_reported_fact_available_as_of(row, cutoff))
+
+    def test_non_reported_fact_is_not_available_as_numeric_fact(self):
+        row = fact(fact_status="UNAVAILABLE", value=None)
+        cutoff = datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc)
+        self.assertFalse(is_reported_fact_available_as_of(row, cutoff))
+
+    def test_point_in_time_cutoff_must_be_timezone_aware(self):
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            is_reported_fact_available_as_of(fact(), datetime(2026, 12, 28, 0, 0))
+
     def test_preserves_consolidation_and_restatement_dimensions(self):
         row = fact(consolidation_scope="PARENT_ONLY", restatement_status="RESTATED")
         self.assertEqual(row.consolidation_scope, "PARENT_ONLY")
