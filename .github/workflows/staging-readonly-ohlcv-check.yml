@@ -1,3 +1,4 @@
+# Trigger note: rerun staging-only verification after read-only credential rotation.
 name: Neon STAGING Read-only OHLCV Verification
 
 on:
