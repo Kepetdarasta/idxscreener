@@ -5,6 +5,7 @@ from decimal import Decimal
 from src.fundamentals.contracts import (
     FinancialSourceProvenance,
     FinancialStatementFact,
+    is_reported_fact_available_as_of,
 )
 
 
