@@ -194,6 +194,11 @@ function validOhlc(row: FreshnessInput): boolean {
   return high >= low && high >= Math.max(open, close) && low <= Math.min(open, close);
 }
 
+/** True when the stored candle date is absent or behind the last completed IDX session. */
+export function isMarketDataStale(latestCandleDate: string | null, expectedSessionDate: string | null): boolean {
+  return expectedSessionDate !== null && latestCandleDate !== expectedSessionDate;
+}
+
 export function assessFreshnessRows(
   rows: FreshnessInput[],
   expectedDate: string,
