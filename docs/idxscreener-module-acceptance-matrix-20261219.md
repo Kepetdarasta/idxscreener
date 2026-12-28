@@ -173,3 +173,17 @@ The most efficient next source-validation path is to request from IDX Data Servi
 - written confirmation covering internal quantitative use, display, storage/history, and any redistribution.
 
 The user may also provide an official public Download export for offline parser testing. Do not place credentials in chat or repository. Until a sample and permission scope are verified, the relevant adapters remain disabled and all unresolved security classifications remain review-required.
+
+
+## 8. Binding policy override — public data only (2026-12-28)
+
+This addendum supersedes every earlier statement in this historical matrix that recommends obtaining licensed samples, contacting IDX/vendors, requesting data dictionaries or usage rights, or confirming terms through outreach.
+
+- Use only data that ordinary users can access publicly without payment, subscription, special credentials, or institutional/vendor contact.
+- Do not purchase, subscribe, license, request samples, request quotes, or contact IDX, brokers, redistributors, vendors, or institutions for data.
+- Public Stock Summary and Daftar Saham pages/downloads may be evaluated as public sources, subject to their publicly posted terms and field semantics. Public reach alone does not prove unrestricted reuse.
+- Where public sources do not expose ordinary-share class, Security Status, broker-level trades, investor-category flow, or sufficient fundamentals, mark the relevant fields/features unavailable or limited. Do not infer missing facts or substitute paid/private feeds.
+- The former paid acquisition plan is retired. See `docs/public-data-only-policy-20261228.md` and `docs/public-data-production-readiness-plan-20261228.md`.
+- Any STAGING write, ETL run, PR merge, Production database operation, or Production deployment remains subject to separate explicit owner approval.
+
+This is the governing policy for all future work. Historical product/pricing research elsewhere in this file is retained only as context and is not an active task list.
