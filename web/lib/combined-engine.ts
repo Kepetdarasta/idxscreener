@@ -430,7 +430,8 @@ export function rankCombinedSignals(
     if (!reasons.length) reasons.push("Tidak ada sinyal bullish terkonfirmasi");
     return {
       ticker, rank: 0, category, score,
-      admdSignal: aBull?.signal ?? null, admdStrength: aBull?.strength ?? aBear?.strength ?? null,\n      admdStatus: aBull?.signal ?? aBear?.signal ?? null,
+      admdSignal: aBull?.signal ?? null, admdStrength: aBull?.strength ?? aBear?.strength ?? null,
+      admdStatus: aBull?.signal ?? aBear?.signal ?? null,
       swingSignal: sBull?.signal ?? null, swingStrength: sBull?.strength ?? null,
       close: closeValue, stop: sBull?.stop_price ?? null, target: sBull?.target_price ?? null,
       trend, riskFlags, reason: reasons.join("; "),
