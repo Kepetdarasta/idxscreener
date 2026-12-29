@@ -17,6 +17,7 @@ export type CombinedRow = {
   score: number;
   admdSignal: string | null;
   admdStrength: number | null;
+  admdStatus: string | null;
   swingSignal: string | null;
   swingStrength: number | null;
   close: number;
