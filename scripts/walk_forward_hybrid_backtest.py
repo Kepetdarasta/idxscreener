@@ -123,7 +123,15 @@ def main() -> None:
     if len(checkpoints) < 20:
         raise SystemExit(f"Insufficient walk-forward checkpoints: {len(checkpoints)}.")
     split_at = max(1, min(len(checkpoints) - 1, int(len(checkpoints) * TRAIN_FRACTION)))
-    train_dates = {day.isoformat() for day in checkpoints[:split_at]}
+    # Purge the last 20 active sessions from calibration: with checkpoints
+    # every 5 sessions, the final four training signals must mature before
+    # the first validation date, otherwise their forward labels overlap holdout.
+    purge_checkpoints = math.ceil(max(HORIZONS) / STEP)
+    train_end = split_at - purge_checkpoints
+    if train_end < 20:
+        raise SystemExit("Insufficient training dates after the 20-session purge.")
+    train_dates = {day.isoformat() for day in checkpoints[:train_end]}
+    purged_dates = [day.isoformat() for day in checkpoints[train_end:split_at]]
     test_dates = {day.isoformat() for day in checkpoints[split_at:]}
 
     # Cache per-ticker active-session positions for forward-return calculation.
@@ -220,6 +228,8 @@ def main() -> None:
         "checkpoint_count": len(checkpoints),
         "checkpoint_step_sessions": STEP,
         "training_dates": [min(train_dates), max(train_dates)],
+        "purged_checkpoints": purged_dates,
+        "purge_embargo_active_sessions": max(HORIZONS),
         "validation_dates": [min(test_dates), max(test_dates)],
         "forward_horizons_active_sessions": list(HORIZONS),
         "selection_rule": "top 10% by score per screening date; ties by ticker",
@@ -232,6 +242,7 @@ def main() -> None:
         "holdout_metrics": test_summary,
         "notes": [
             "All signals are recomputed at each historical as-of date; future bars are not passed to detectors.",
+            "A 20-active-session purge separates calibration labels from the untouched validation period; no training forward window overlaps holdout dates.",
             "Forward returns and MAE use the next positive-volume valid sessions for each ticker.",
             "The selected variant is a calibration candidate only; current screener weights are unchanged.",
             "This historical simulation excludes fees, slippage, taxes, market impact and corporate-action adjustment uncertainty.",
