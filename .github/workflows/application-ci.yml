@@ -5,6 +5,7 @@ on:
     branches:
       - chore/staging-schema-audit-workflow
       - feature/hybrid-preview-foundation
+      - feature/yahoo-eod-production-readiness
     paths:
       - "src/**"
       - "tests/**"
