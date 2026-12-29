@@ -10,6 +10,11 @@ import math
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
+import sys
+
+# Running a script from scripts/ puts that directory first on sys.path.
+# Add the repository root so config and src imports resolve consistently.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
 
