@@ -163,3 +163,42 @@ main.guide { max-width:900px; }
 .freshness-alert { border-left-color:#e8c15c; color:var(--ink); }
 .freshness-alert p { margin:6px 0; color:var(--muted); }
 .freshness-alert a { display:inline-block; margin-top:4px; font-weight:600; }
+
+
+/* Stock universe search and pagination */
+.stock-browser-controls {
+  display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px;
+  padding:14px; margin:18px 0 12px; background:var(--panel);
+  border:1px solid var(--line); border-radius:10px;
+}
+.stock-browser-controls label { display:flex; flex-direction:column; gap:6px; min-width:150px; color:var(--muted); font-size:.8rem; }
+.stock-browser-controls label span { font-weight:600; }
+.stock-browser-controls .stock-search { flex:1 1 320px; min-width:min(100%,260px); }
+.stock-browser-controls input, .stock-browser-controls select {
+  width:100%; min-height:40px; padding:8px 10px; color:var(--ink);
+  background:var(--bg); border:1px solid var(--line); border-radius:7px; font:inherit;
+}
+.stock-browser-controls input::placeholder { color:#708197; }
+.stock-search-submit {
+  min-height:40px; padding:8px 16px; border:1px solid #49637c; border-radius:7px;
+  background:var(--panel2); color:var(--ink); font:inherit; font-weight:600; cursor:pointer;
+}
+.stock-search-submit:hover { border-color:var(--ink); }
+.stock-browser-summary { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:10px 0; }
+.stock-browser-summary .count { margin:0; }
+.stock-page-indicator { white-space:nowrap; font-size:.82rem; }
+.stock-table-wrap { border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+.stock-table-wrap table { min-width:760px; }
+.stock-table-wrap tbody tr:hover { background:var(--panel2); }
+.stock-table-wrap td:nth-child(2) { white-space:normal; min-width:190px; }
+.stock-pagination { display:flex; justify-content:center; align-items:center; gap:14px; margin:18px 0 4px; }
+.stock-pagination-current { color:var(--muted); font-size:.86rem; white-space:nowrap; }
+.stock-pagination .disabled { opacity:.4; pointer-events:none; }
+@media (max-width:600px) {
+  .stock-browser-controls { align-items:stretch; gap:10px; }
+  .stock-browser-controls label, .stock-browser-controls .stock-search { min-width:100%; }
+  .stock-browser-controls .stock-search-submit { width:100%; }
+  .stock-browser-summary { align-items:flex-start; flex-direction:column; gap:2px; }
+  .stock-pagination { gap:8px; }
+  .stock-pagination .chip { padding:6px 9px; font-size:.78rem; }
+}
