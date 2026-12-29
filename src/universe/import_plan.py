@@ -10,6 +10,26 @@ from typing import Any
 from src.universe.eligibility import build_verified_ordinary_allowlist
 from src.universe.evidence import validate_security_evidence_record
 
+_BOARD_MAP = {
+    "UTAMA": "MAIN",
+    "PENGEMBANGAN": "DEVELOPMENT",
+    "EKONOMI BARU": "NEW_ECONOMY",
+    "AKSELERASI": "ACCELERATION",
+}
+_SPECIAL_MONITORING_LABELS = {"PEMANTAUAN KHUSUS"}
+
+
+def _board_fields(value: Any) -> tuple[str | None, bool]:
+    raw = str(value or "").strip().upper()
+    if not raw:
+        return None, False
+    if raw in _SPECIAL_MONITORING_LABELS:
+        # Special Monitoring is a trading status/board treatment, not a listing board.
+        return None, True
+    if raw not in _BOARD_MAP:
+        raise ValueError(f"unsupported IDX listing board: {value!r}")
+    return _BOARD_MAP[raw], False
+
 
 def build_stocks_import_plan(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Return only verified active-listed ordinary shares as proposed stocks rows."""
@@ -28,13 +48,20 @@ def build_stocks_import_plan(records: list[dict[str, Any]]) -> dict[str, Any]:
         name = str(source.get("stock_name") or "").strip()
         if not name:
             raise ValueError(f"{code}: verified security is missing stock_name")
-        board = str(source.get("listing_board") or "").strip() or None
+        board, special_monitoring = _board_fields(source.get("listing_board"))
+        listing_evidence = source.get("listing_evidence") or {}
         rows.append({
             "stock_code": code,
             "stock_name": name,
             "board": board,
             "is_active": True,
+            "instrument_type": "ORDINARY_SHARE",
+            "instrument_type_verified": True,
+            "listing_status": "ACTIVE_LISTED",
+            "listing_source_url": listing_evidence.get("source_url"),
+            "listing_snapshot_date": listing_evidence.get("effective_date"),
             "trading_status": source.get("trading_status", "UNKNOWN"),
+            "special_monitoring_status": special_monitoring,
         })
 
     return {
