@@ -108,7 +108,16 @@ export async function GET(request: Request) {
     && previewManualToken
     && requestUrl.searchParams.get("manual_token") === previewManualToken,
   );
-  if (!cronAuthorized && !previewManualAuthorized) {
+  const productionManualToken = process.env.PRODUCTION_ETL_MANUAL_TOKEN;
+  const productionManualAuthorized = Boolean(
+    process.env.VERCEL_ENV === "production"
+    && process.env.IDX_ETL_TARGET === "PRODUCTION"
+    && process.env.IDX_ETL_ALLOW_BOOTSTRAP === "true"
+    && (mode === "bootstrap" || mode === "daily")
+    && productionManualToken
+    && requestUrl.searchParams.get("manual_token") === productionManualToken,
+  );
+  if (!cronAuthorized && !previewManualAuthorized && !productionManualAuthorized) {
     return NextResponse.json(
       { ok: false, error: "Unauthorized." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
