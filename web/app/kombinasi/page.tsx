@@ -106,6 +106,17 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
           </select>
         </label>
         <label>
+          <span>Status ADMD</span>
+          <select name="admd" defaultValue={admd}>
+            <option value="">Semua status ADMD</option>
+            <option value="Akumulasi">Akumulasi</option>
+            <option value="Mark Up">Mark Up</option>
+            <option value="Distribusi">Distribusi</option>
+            <option value="Mark Down">Mark Down</option>
+            <option value="none">Tanpa sinyal ADMD</option>
+          </select>
+        </label>
+        <label>
           <span>Baris per halaman</span>
           <select name="size" defaultValue={String(pageSize)}>
             <option value="25">25 saham</option><option value="50">50 saham</option><option value="100">100 saham</option>
