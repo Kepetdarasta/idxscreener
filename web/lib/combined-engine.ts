@@ -17,6 +17,7 @@ export type CombinedRow = {
   score: number;
   admdSignal: string | null;
   admdStrength: number | null;
+  admdStatus: string | null;
   swingSignal: string | null;
   swingStrength: number | null;
   close: number;
@@ -25,9 +26,19 @@ export type CombinedRow = {
   trend: "above_ma50" | "below_ma50" | "unknown";
   riskFlags: string[];
   reason: string;
+  marketStructure: "bullish" | "bearish" | "range" | "insufficient";
+  smcZone: "discount" | "equilibrium" | "premium" | "insufficient";
+  rangePosition: number | null;
+  momentum20: number | null;
+  volumeRatio20: number | null;
+  scoreBreakdown: {
+    admd: number; swing: number; trend: number; structure: number;
+    smc: number; momentum: number; volume: number;
+  };
 };
 export type CombinedResult = {
   asOfDate: string | null;
+  activeMasterTickers: number;
   loadedTickers: number;
   eligibleTickers: number;
   rows: CombinedRow[];
@@ -272,9 +283,73 @@ export type CombinedSignalInput = {
   stop_price?: number | null; target_price?: number | null;
 };
 export type CombinedTrendInput = { ticker: string; close?: number | null; ma50?: number | null };
+export type CombinedContextInput = {
+  ticker: string;
+  marketStructure: "bullish" | "bearish" | "range" | "insufficient";
+  smcZone: "discount" | "equilibrium" | "premium" | "insufficient";
+  rangePosition?: number | null;
+  momentum20?: number | null;
+  momentum60?: number | null;
+  volumeRatio20?: number | null;
+  ma50Rising?: boolean | null;
+};
+
+export function analyzeMarketContext(bars: Bar[]): Omit<CombinedContextInput, "ticker"> {
+  const n = bars.length;
+  const empty = {
+    marketStructure: "insufficient" as const, smcZone: "insufficient" as const,
+    rangePosition: null, momentum20: null, momentum60: null,
+    volumeRatio20: null, ma50Rising: null,
+  };
+  if (n < 60) return empty;
+
+  const recent = bars.slice(-120);
+  const pivotHighs: number[] = [];
+  const pivotLows: number[] = [];
+  for (let i = 2; i < recent.length - 2; i++) {
+    const high = recent[i].h, low = recent[i].l;
+    const left = recent.slice(i - 2, i), right = recent.slice(i + 1, i + 3);
+    if (left.every((bar) => high > bar.h) && right.every((bar) => high >= bar.h)) pivotHighs.push(high);
+    if (left.every((bar) => low < bar.l) && right.every((bar) => low <= bar.l)) pivotLows.push(low);
+  }
+
+  let marketStructure: CombinedContextInput["marketStructure"] = "insufficient";
+  if (pivotHighs.length >= 2 && pivotLows.length >= 2) {
+    const [priorHigh, lastHigh] = pivotHighs.slice(-2);
+    const [priorLow, lastLow] = pivotLows.slice(-2);
+    if (lastHigh > priorHigh && lastLow > priorLow) marketStructure = "bullish";
+    else if (lastHigh < priorHigh && lastLow < priorLow) marketStructure = "bearish";
+    else marketStructure = "range";
+  }
+
+  const range = bars.slice(-60);
+  const rangeHigh = max(range.map((bar) => bar.h));
+  const rangeLow = min(range.map((bar) => bar.l));
+  const close = bars[n - 1].c;
+  const rangePosition = rangeHigh > rangeLow ? (close - rangeLow) / (rangeHigh - rangeLow) : null;
+  const smcZone = rangePosition === null ? "insufficient"
+    : rangePosition <= 0.4 ? "discount"
+    : rangePosition >= 0.6 ? "premium" : "equilibrium";
+  const momentum20 = n > 20 ? (close / bars[n - 21].c - 1) * 100 : null;
+  const momentum60 = n > 60 ? (close / bars[n - 61].c - 1) * 100 : null;
+  const priorVolumes = bars.slice(-21, -1).map((bar) => bar.v);
+  const averagePriorVolume = priorVolumes.length === 20 ? mean(priorVolumes) : NaN;
+  const volumeRatio20 = Number.isFinite(averagePriorVolume) && averagePriorVolume > 0
+    ? bars[n - 1].v / averagePriorVolume : null;
+  const closes = bars.map((bar) => bar.c);
+  const ma50 = sma(closes, 50);
+  const ma50Rising = n >= 60 && Number.isFinite(ma50[n - 1]) && Number.isFinite(ma50[n - 11])
+    ? ma50[n - 1] > ma50[n - 11] : null;
+  return { marketStructure, smcZone, rangePosition, momentum20, momentum60, volumeRatio20, ma50Rising };
+}
+
+const momentumPoints = (value: number | null | undefined) =>
+  value == null || !Number.isFinite(value) ? 0 : Math.max(0, Math.min(5, ((value + 10) / 20) * 5));
 
 export function rankCombinedSignals(
-  admdInput: CombinedSignalInput[], swingInput: CombinedSignalInput[], trendInput: CombinedTrendInput[] = [],
+  admdInput: CombinedSignalInput[], swingInput: CombinedSignalInput[],
+  trendInput: CombinedTrendInput[] = [], contextInput: CombinedContextInput[] = [],
+  universeTickers: string[] = [],
 ) {
   const bullishAdmd = new Set(["Akumulasi", "Mark Up"]);
   const bearishAdmd = new Set(["Distribusi", "Mark Down"]);
@@ -285,7 +360,12 @@ export function rankCombinedSignals(
     "Akumulasi": 2, "MA_Golden_Cross": 3, "MACD_Bullish_Cross": 4,
   };
   const trendMap = new Map(trendInput.map((row) => [row.ticker.toUpperCase(), row]));
-  const tickers = [...new Set([...admdInput, ...swingInput].map((row) => row.ticker.toUpperCase()))].sort();
+  const contextMap = new Map(contextInput.map((row) => [row.ticker.toUpperCase(), row]));
+  const tickers = [...new Set([
+    ...admdInput.map((row) => row.ticker.toUpperCase()),
+    ...swingInput.map((row) => row.ticker.toUpperCase()),
+    ...universeTickers.map((ticker) => ticker.toUpperCase()),
+  ])].sort();
   const best = (rows: CombinedSignalInput[], ticker: string, allowed: Set<string>, bullish: boolean) =>
     rows.filter((row) => row.ticker.toUpperCase() === ticker && allowed.has(row.signal))
       .sort((a, b) => (bullish ? (bullPriority[a.signal] ?? 99) - (bullPriority[b.signal] ?? 99) : 0)
@@ -296,25 +376,46 @@ export function rankCombinedSignals(
     const sBull = best(swingInput, ticker, bullishSwing, true);
     const sBear = best(swingInput, ticker, bearishSwing, false);
     const trendRow = trendMap.get(ticker);
-    let trend: CombinedCategory extends never ? never : "above_ma50" | "below_ma50" | "unknown" = "unknown";
-    let pointsTrend = 0;
+    let trend: "above_ma50" | "below_ma50" | "unknown" = "unknown";
     if (trendRow && trendRow.close != null && trendRow.ma50 != null && Number.isFinite(trendRow.close) && Number.isFinite(trendRow.ma50) && trendRow.ma50 > 0) {
       trend = trendRow.close > trendRow.ma50 ? "above_ma50" : "below_ma50";
-      if (trend === "above_ma50" && (aBull || sBull)) pointsTrend = 30;
     }
-    const pointsA = aBull ? Math.max(0, Math.min(10, Number(aBull.strength ?? 0))) / 10 * 35 : 0;
-    const pointsS = sBull ? Math.max(0, Math.min(10, Number(sBull.strength ?? 0))) / 10 * 35 : 0;
-    const score = round1(pointsA + pointsS + pointsTrend);
+    const context = contextMap.get(ticker);
+    const pointsAdmd = aBull ? Math.max(0, Math.min(10, Number(aBull.strength ?? 0))) * 2 : 0;
+    const pointsSwing = sBull ? Math.max(0, Math.min(10, Number(sBull.strength ?? 0))) * 2 : 0;
+    const pointsTrend = trend === "above_ma50"
+      ? (context?.ma50Rising === true ? 15 : 10) : 0;
+    const pointsStructure = context?.marketStructure === "bullish" ? 15
+      : context?.marketStructure === "range" ? 7 : 0;
+    const pointsSmc = context?.smcZone === "discount" ? 10
+      : context?.smcZone === "equilibrium" ? 7
+      : context?.smcZone === "premium" ? 3 : 0;
+    const pointsMomentum = momentumPoints(context?.momentum20) + momentumPoints(context?.momentum60);
+    const pointsVolume = context?.volumeRatio20 != null && Number.isFinite(context.volumeRatio20)
+      ? Math.max(0, Math.min(10, context.volumeRatio20 * 5)) : 0;
+    const scoreBreakdown = {
+      admd: round1(pointsAdmd), swing: round1(pointsSwing), trend: pointsTrend,
+      structure: pointsStructure, smc: pointsSmc,
+      momentum: round1(pointsMomentum), volume: round1(pointsVolume),
+    };
+    const score = round1(Object.values(scoreBreakdown).reduce((sum, value) => sum + value, 0));
+    const marketStructure = context?.marketStructure ?? "insufficient";
+    const smcZone = context?.smcZone ?? "insufficient";
     const riskFlags: string[] = [];
     if (aBear) riskFlags.push("ADMD_BEARISH");
     if (sBear) riskFlags.push("SWING_BEARISH");
     if (trend === "below_ma50") riskFlags.push("BELOW_MA50");
+    if (marketStructure === "bearish") riskFlags.push("BEARISH_MARKET_STRUCTURE");
     const hasBull = Boolean(aBull || sBull);
     let category: CombinedCategory;
     if (riskFlags.length && hasBull) category = "waspada";
-    else if (aBull?.signal === "Mark Up" && sBull?.signal === "Swing_Confirmed_Bullish") category = "konfirmasi_kuat";
-    else if (aBull && sBull) category = "konfirmasi_awal";
-    else if (hasBull) category = "pantau";
+    else if (score >= 75 && aBull?.signal === "Mark Up" &&
+      sBull?.signal === "Swing_Confirmed_Bullish" && marketStructure === "bullish" &&
+      trend === "above_ma50") category = "konfirmasi_kuat";
+    else if (score >= 60 && aBull && sBull && marketStructure !== "bearish" &&
+      trend !== "below_ma50") category = "konfirmasi_awal";
+    else if (score >= 45 && hasBull && marketStructure !== "bearish" &&
+      trend !== "below_ma50") category = "pantau";
     else category = "waspada";
     const closeValue = trendRow?.close != null && Number.isFinite(trendRow.close)
       ? trendRow.close : (sBull?.close ?? aBull?.close ?? sBear?.close ?? aBear?.close ?? null);
@@ -324,13 +425,21 @@ export function rankCombinedSignals(
     if (aBear) reasons.push(`peringatan ADMD ${aBear.signal}`);
     if (sBear) reasons.push(`peringatan Swing ${sBear.signal}`);
     if (trend !== "unknown") reasons.push(`close ${trend === "above_ma50" ? "di atas" : "di bawah"} MA50`);
+    if (marketStructure !== "insufficient") reasons.push(`struktur ${marketStructure}`);
+    if (smcZone !== "insufficient") reasons.push(`zona SMC ${smcZone}`);
+    if (context?.momentum20 != null) reasons.push(`momentum 20 sesi ${context.momentum20.toFixed(1)}%`);
     if (!reasons.length) reasons.push("Tidak ada sinyal bullish terkonfirmasi");
     return {
       ticker, rank: 0, category, score,
-      admdSignal: aBull?.signal ?? null, admdStrength: aBull?.strength ?? null,
+      admdSignal: aBull?.signal ?? null, admdStrength: aBull?.strength ?? aBear?.strength ?? null,
+      admdStatus: aBull?.signal ?? aBear?.signal ?? null,
       swingSignal: sBull?.signal ?? null, swingStrength: sBull?.strength ?? null,
       close: closeValue, stop: sBull?.stop_price ?? null, target: sBull?.target_price ?? null,
       trend, riskFlags, reason: reasons.join("; "),
+      marketStructure, smcZone, rangePosition: context?.rangePosition ?? null,
+      momentum20: context?.momentum20 ?? null,
+      volumeRatio20: context?.volumeRatio20 ?? null,
+      scoreBreakdown,
     };
   });
   const order: Record<CombinedCategory, number> = { konfirmasi_kuat: 0, konfirmasi_awal: 1, pantau: 2, waspada: 3 };

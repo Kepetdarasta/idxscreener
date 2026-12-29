@@ -1,12 +1,13 @@
 import { sql } from "./db";
-import { detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
-import type { Bar, CombinedCategory, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
+import { analyzeMarketContext, detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
+import type { Bar, CombinedCategory, CombinedContextInput, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
 export type { CombinedCategory } from "./combined-engine";
 
 type DbBar = {
   stock_code: string;
   stock_name: string;
   as_of_date: string;
+  active_master: number;
   sector: string | null;
   d: string;
   o: number;
@@ -24,7 +25,9 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       JOIN stocks active ON active.stock_code = d.stock_code AND active.is_active = true
     ),
     ranked_bars AS (
-      SELECT d.stock_code, s.stock_name, s.sector, to_char(latest.as_of_date, 'YYYY-MM-DD') AS as_of_date,
+      SELECT d.stock_code, s.stock_name, s.sector,
+             (SELECT COUNT(*)::int FROM stocks WHERE is_active = true) AS active_master,
+             to_char(latest.as_of_date, 'YYYY-MM-DD') AS as_of_date,
              to_char(d.trade_date, 'YYYY-MM-DD') AS d,
              d.open_price::float AS o, d.high_price::float AS h,
              d.low_price::float AS l, d.close_price::float AS c,
@@ -38,13 +41,13 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
         AND d.high_price >= GREATEST(d.open_price, d.close_price)
         AND d.low_price <= LEAST(d.open_price, d.close_price)
     )
-    SELECT stock_code, stock_name, sector, as_of_date, d, o, h, l, c, v
+    SELECT stock_code, stock_name, sector, active_master, as_of_date, d, o, h, l, c, v
     FROM ranked_bars
     -- Keep the full valid history so recursive EMA values match Python.
     ORDER BY stock_code, d
   ` as unknown as DbBar[];
 
-  if (!records.length) return { asOfDate: null, loadedTickers: 0, eligibleTickers: 0, rows: [] };
+  if (!records.length) return { asOfDate: null, activeMasterTickers: 0, loadedTickers: 0, eligibleTickers: 0, rows: [] };
 
   const grouped = new Map<string, { name: string; sector: string | null; bars: Bar[] }>();
   for (const row of records) {
@@ -58,6 +61,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
   const admdInputs: CombinedSignalInput[] = [];
   const swingInputs: CombinedSignalInput[] = [];
   const trendInputs: CombinedTrendInput[] = [];
+  const contextInputs: CombinedContextInput[] = [];
 
   for (const [ticker, stock] of eligible) {
     const bars = stock.bars;
@@ -78,9 +82,10 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       close: bars[bars.length - 1].c,
       ma50: typeof trendMa === "number" && Number.isFinite(trendMa) ? trendMa : null,
     });
+    contextInputs.push({ ticker, ...analyzeMarketContext(bars) });
   }
 
-  const ranked = rankCombinedSignals(admdInputs, swingInputs, trendInputs);
+  const ranked = rankCombinedSignals(admdInputs, swingInputs, trendInputs, contextInputs, eligible.map(([ticker]) => ticker));
   const rows: CombinedRow[] = ranked.map((row) => {
     const stock = grouped.get(row.ticker);
     if (!stock) throw new Error(`Combined ranking returned unknown ticker: ${row.ticker}`);
@@ -93,6 +98,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       score: row.score,
       admdSignal: row.admdSignal,
       admdStrength: row.admdStrength,
+      admdStatus: row.admdStatus,
       swingSignal: row.swingSignal,
       swingStrength: row.swingStrength,
       close: row.close ?? stock.bars[stock.bars.length - 1].c,
@@ -101,8 +107,14 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       trend: row.trend,
       riskFlags: row.riskFlags,
       reason: row.reason,
+      marketStructure: row.marketStructure,
+      smcZone: row.smcZone,
+      rangePosition: row.rangePosition,
+      momentum20: row.momentum20,
+      volumeRatio20: row.volumeRatio20,
+      scoreBreakdown: row.scoreBreakdown,
     };
   });
 
-  return { asOfDate, loadedTickers: grouped.size, eligibleTickers: eligible.length, rows };
+  return { asOfDate, activeMasterTickers: Number(records[0].active_master), loadedTickers: grouped.size, eligibleTickers: eligible.length, rows };
 }

@@ -1,0 +1,82 @@
+name: Hybrid Screener Walk-Forward Backtest (STAGING read-only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/hybrid-walk-forward-backtest.yml"
+      - "scripts/walk_forward_hybrid_backtest.py"
+      - "src/signals/**"
+      - "src/swing/**"
+      - "src/data/ohlcv_repository.py"
+      - "src/data/neon_ohlcv_reader.py"
+      - "config.py"
+      - "requirements.txt"
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Confirm read-only Neon STAGING historical evaluation"
+        required: true
+        type: choice
+        options:
+          - I_CONFIRM_STAGING_READ_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-walk-forward-staging
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    name: Walk-forward calibration from Neon STAGING
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IDX_ETL_TARGET: STAGING
+      STAGING_OHLCV_READONLY_DATABASE_URL: ${{ secrets.STAGING_OHLCV_READONLY_DATABASE_URL }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Confirm dedicated STAGING read-only access
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_STAGING" != "I_CONFIRM_STAGING_READ_ONLY" ]]; then
+            echo "::error::Explicit STAGING-only confirmation is required."
+            exit 1
+          fi
+          if [[ -z "${STAGING_OHLCV_READONLY_DATABASE_URL:-}" ]]; then
+            echo "::error::Dedicated STAGING read-only secret is missing."
+            exit 1
+          fi
+          echo "Backtest is restricted to Neon STAGING and a read-only role."
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run compile and unit tests
+        run: |
+          python -m compileall -q src tests scripts
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run chronological walk-forward backtest
+        run: python scripts/walk_forward_hybrid_backtest.py
+
+      - name: Upload walk-forward report
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-walk-forward-staging-report
+          path: output/hybrid-walk-forward/
+          if-no-files-found: error
+          retention-days: 30
