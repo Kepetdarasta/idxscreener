@@ -166,6 +166,7 @@ export default async function DataHealth() {
     null,
   );
   const exceptions = assessed.filter((row) => row.status !== "FRESH" && row.status !== "CURRENT_SESSION_UNCONFIRMED").slice(0, 150);
+  const latestDailyRun = etlRuns.find((run) => run.processName === "yahoo_eod");
 
   return (
     <main className="wide">
@@ -201,7 +202,7 @@ export default async function DataHealth() {
             <div className="section-heading">
               <div>
                 <h2>Pemantauan ETL Yahoo EOD</h2>
-                <p className="muted">Riwayat eksekusi dan status batch. Jadwal Production: 18:00 WIB, Senin–Jumat.</p>
+                <p className="muted">Riwayat eksekusi dan status batch. Jadwal Production: 18:00 WIB, Senin–Jumat. {latestDailyRun ? `Eksekusi harian terakhir: ${latestDailyRun.runDate} (${latestDailyRun.status}).` : "Belum ada eksekusi harian tercatat; menunggu jadwal cron berikutnya."}</p>
               </div>
             </div>
             {etlRuns.length === 0 ? (
@@ -297,7 +298,7 @@ export default async function DataHealth() {
                 <tbody>
                   {STATUS_ORDER.map((status) => (
                     <tr key={status}>
-                      <td><span className={status === "FRESH" ? "tag ok" : status === "NO_HISTORY" ? "tag" : "tag warn"}>{STATUS_LABELS[status]}</span></td>
+                      <td><span className={status === "FRESH" ? "tag ok" : status === "NO_HISTORY" || status === "CURRENT_SESSION_UNCONFIRMED" ? "tag" : "tag warn"}>{STATUS_LABELS[status]}</span></td>
                       <td className="num">{counts[status]}</td>
                       <td className="muted">
                         {status === "FRESH" ? "Tanggal tepat, volume > 0, OHLC valid." :
