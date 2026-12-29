@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
+import { analyzeMarketContext, detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
 import type { Bar, CombinedCategory, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
 export type { CombinedCategory } from "./combined-engine";
 
@@ -58,6 +58,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
   const admdInputs: CombinedSignalInput[] = [];
   const swingInputs: CombinedSignalInput[] = [];
   const trendInputs: CombinedTrendInput[] = [];
+  const contextInputs = [];
 
   for (const [ticker, stock] of eligible) {
     const bars = stock.bars;
@@ -78,9 +79,10 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       close: bars[bars.length - 1].c,
       ma50: typeof trendMa === "number" && Number.isFinite(trendMa) ? trendMa : null,
     });
+    contextInputs.push({ ticker, ...analyzeMarketContext(bars) });
   }
 
-  const ranked = rankCombinedSignals(admdInputs, swingInputs, trendInputs);
+  const ranked = rankCombinedSignals(admdInputs, swingInputs, trendInputs, contextInputs, eligible.map(([ticker]) => ticker));
   const rows: CombinedRow[] = ranked.map((row) => {
     const stock = grouped.get(row.ticker);
     if (!stock) throw new Error(`Combined ranking returned unknown ticker: ${row.ticker}`);
@@ -101,6 +103,12 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       trend: row.trend,
       riskFlags: row.riskFlags,
       reason: row.reason,
+      marketStructure: row.marketStructure,
+      smcZone: row.smcZone,
+      rangePosition: row.rangePosition,
+      momentum20: row.momentum20,
+      volumeRatio20: row.volumeRatio20,
+      scoreBreakdown: row.scoreBreakdown,
     };
   });
 
