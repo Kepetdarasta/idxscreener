@@ -26,7 +26,8 @@ const zoneLabel = (value: string) => ({
 function href(params: SearchParams, page: number, view?: string | null) {
   const query = new URLSearchParams();
   if (params.q) query.set("q", params.q);
-  if (params.sector) query.set("sector", params.sector);\n  if (params.admd) query.set("admd", params.admd);
+  if (params.sector) query.set("sector", params.sector);
+  if (params.admd) query.set("admd", params.admd);
   if (params.size && params.size !== "25") query.set("size", params.size);
   if (view) query.set("view", view);
   if (page > 1) query.set("page", String(page));
@@ -42,7 +43,9 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
   const selected = params.view && ORDER.includes(params.view as CombinedCategory) ? params.view as CombinedCategory : null;
   const q = (params.q ?? "").trim().slice(0, 60);
   const sectors = [...new Set(allRows.map((row) => row.sector).filter((sector): sector is string => Boolean(sector)))].sort();
-  const sector = params.sector && sectors.includes(params.sector) ? params.sector : "";\n  const admdOptions = ["Akumulasi", "Mark Up", "Distribusi", "Mark Down", "none"];\n  const admd = params.admd && admdOptions.includes(params.admd) ? params.admd : "";
+  const sector = params.sector && sectors.includes(params.sector) ? params.sector : "";
+  const admdOptions = ["Akumulasi", "Mark Up", "Distribusi", "Mark Down", "none"];
+  const admd = params.admd && admdOptions.includes(params.admd) ? params.admd : "";
   const requestedSize = Number(params.size);
   const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : 25;
   const needle = q.toLocaleLowerCase("id-ID");
@@ -51,7 +54,8 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
   ])) as Record<CombinedCategory, number>;
   const filtered = allRows.filter((row) =>
     (!selected || row.category === selected) &&
-    (!sector || row.sector === sector) &&\n    (!admd || (admd === "none" ? !row.admdStatus : row.admdStatus === admd)) &&
+    (!sector || row.sector === sector) &&
+    (!admd || (admd === "none" ? !row.admdStatus : row.admdStatus === admd)) &&
     (!needle || row.ticker.toLocaleLowerCase("id-ID").includes(needle) || row.name.toLocaleLowerCase("id-ID").includes(needle))
   );
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -115,7 +119,8 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
       <div className="stock-browser-summary">
         <p className="count">Menampilkan <b>{firstRow}–{lastRow}</b> dari <b>{filtered.length}</b> hasil
           {q ? <> untuk pencarian <b>“{q}”</b></> : null}
-          {sector ? <> pada sektor <b>{sector}</b></> : null}\n          {admd ? <> dengan status ADMD <b>{admd === "none" ? "Tanpa sinyal" : admd}</b></> : null}.
+          {sector ? <> pada sektor <b>{sector}</b></> : null}
+          {admd ? <> dengan status ADMD <b>{admd === "none" ? "Tanpa sinyal" : admd}</b></> : null}.
         </p>
         <span className="muted stock-page-indicator">Halaman {page} dari {totalPages}</span>
       </div>
