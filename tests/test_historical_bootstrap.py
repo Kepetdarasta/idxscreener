@@ -33,7 +33,7 @@ class HistoricalBootstrapTests(unittest.TestCase):
             result = run_bootstrap(
                 ["bbca"], "2026-01-01", "2026-02-01", tmp, downloader
             )
-            target = Path(tmp) / "data" / "yahoo_adjusted" / "BBCA.parquet"
+            target = Path(tmp) / "data" / "yahoo_unadjusted" / "BBCA.parquet"
             manifest = Path(tmp) / "manifests" / "bootstrap_manifest.csv"
             self.assertTrue(target.exists())
             self.assertTrue(manifest.exists())
@@ -43,6 +43,7 @@ class HistoricalBootstrapTests(unittest.TestCase):
             with manifest.open(encoding="utf-8", newline="") as stream:
                 row = next(csv.DictReader(stream))
             self.assertEqual(row["download_status"], "SUCCESS")
+            self.assertEqual(row["source"], "yahoo_finance_unadjusted")
             self.assertEqual(row["positive_volume_sessions"], "2")
             self.assertEqual(row["zero_volume_rows"], "1")
             self.assertEqual(calls, [(["BBCA"], "2026-01-01", "2026-02-01")])
@@ -84,7 +85,7 @@ class HistoricalBootstrapTests(unittest.TestCase):
                 return {"BBCA": bars()}
 
             run_bootstrap(["BBCA"], "2026-01-01", "2026-02-01", tmp, downloader)
-            target = Path(tmp) / "data" / "yahoo_adjusted" / "BBCA.parquet"
+            target = Path(tmp) / "data" / "yahoo_unadjusted" / "BBCA.parquet"
             target.write_bytes(b"tampered")
             run_bootstrap(["BBCA"], "2026-01-01", "2026-02-01", tmp, downloader)
             self.assertEqual(calls, [["BBCA"], ["BBCA"]])
@@ -104,7 +105,7 @@ class HistoricalBootstrapTests(unittest.TestCase):
             self.assertEqual(row["download_status"], "REVIEW_REQUIRED")
             self.assertEqual(row["invalid_candle_rows"], "1")
             self.assertEqual(len(pd.read_parquet(
-                Path(tmp) / "data" / "yahoo_adjusted" / "BBCA.parquet"
+                Path(tmp) / "data" / "yahoo_unadjusted" / "BBCA.parquet"
             )), 3)
 
     def test_empty_response_is_failed(self):
