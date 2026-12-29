@@ -1,7 +1,7 @@
 """Yahoo Finance OHLCV downloader.
 
 The legacy ADMD API remains compatible. Historical downloads use a separate,
-raw-only path and never read/write the ADMD processed cache.
+provider-quote path with explicit `auto_adjust=False` and never read/write the ADMD processed cache.
 """
 from __future__ import annotations
 
@@ -135,7 +135,7 @@ def download_history(
     end_date,
     interval: str = "1d",
 ) -> Dict[str, pd.DataFrame]:
-    """Download raw (unadjusted) OHLCV for [start_date, end_date), without cache/features.
+    """Download provider OHLCV for [start_date, end_date) with auto_adjust=False.\n\n    This avoids yfinance applying its automatic OHLC adjustment, but does not\n    prove that Yahoo has not already applied split/rights normalization. The\n    canonical price-adjustment status therefore remains unknown pending audit.
 
     Zero-volume and structurally invalid rows are retained for later audit.
     Yahoo's end_date is exclusive. This function performs no database writes.
