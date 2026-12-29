@@ -36,7 +36,7 @@ function href(params: SearchParams, page: number, view?: string | null) {
 
 export default async function Kombinasi({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const [{ rows: allRows, asOfDate, loadedTickers, eligibleTickers }] = await Promise.all([getCombinedRanking()]);
+  const { rows: allRows, asOfDate, loadedTickers, eligibleTickers } = await getCombinedRanking();
   const selected = params.view && ORDER.includes(params.view as CombinedCategory) ? params.view as CombinedCategory : null;
   const q = (params.q ?? "").trim().slice(0, 60);
   const sectors = [...new Set(allRows.map((row) => row.sector).filter((sector): sector is string => Boolean(sector)))].sort();
