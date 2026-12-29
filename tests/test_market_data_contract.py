@@ -13,9 +13,9 @@ class MarketDataContractTests(unittest.TestCase):
         self.assertEqual(p.price_adjustment, "unknown")
         self.assertEqual(p.volume_unit, "unknown")
 
-    def test_yahoo_prices_are_unadjusted_but_volume_unit_stays_unknown(self):
+    def test_yahoo_price_adjustment_and_volume_unit_stay_unknown(self):
         p = SourceProvenance.yahoo_daily()
-        self.assertEqual(p.price_adjustment, "unadjusted")
+        self.assertEqual(p.price_adjustment, "unknown")
         self.assertEqual(p.volume_unit, "unknown")
 
     def test_naive_fetch_timestamp_is_rejected(self):
