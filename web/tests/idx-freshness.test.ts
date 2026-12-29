@@ -56,7 +56,7 @@ test("unsupported current calendar never guesses a weekday", () => {
   assert.equal(result.status, "UNSUPPORTED_CALENDAR");
 });
 
-test("freshness statuses cover all six required states", () => {
+test("freshness statuses cover all seven required states", () => {
   const result = assessFreshnessRows([
     row(),
     row({ code: "ZERO", volume: 0 }),
