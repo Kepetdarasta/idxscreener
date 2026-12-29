@@ -7,6 +7,7 @@ type DbBar = {
   stock_code: string;
   stock_name: string;
   as_of_date: string;
+  active_master: number;
   sector: string | null;
   d: string;
   o: number;
@@ -24,7 +25,9 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       JOIN stocks active ON active.stock_code = d.stock_code AND active.is_active = true
     ),
     ranked_bars AS (
-      SELECT d.stock_code, s.stock_name, s.sector, to_char(latest.as_of_date, 'YYYY-MM-DD') AS as_of_date,
+      SELECT d.stock_code, s.stock_name, s.sector,
+             (SELECT COUNT(*)::int FROM stocks WHERE is_active = true) AS active_master,
+             to_char(latest.as_of_date, 'YYYY-MM-DD') AS as_of_date,
              to_char(d.trade_date, 'YYYY-MM-DD') AS d,
              d.open_price::float AS o, d.high_price::float AS h,
              d.low_price::float AS l, d.close_price::float AS c,
@@ -38,13 +41,13 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
         AND d.high_price >= GREATEST(d.open_price, d.close_price)
         AND d.low_price <= LEAST(d.open_price, d.close_price)
     )
-    SELECT stock_code, stock_name, sector, as_of_date, d, o, h, l, c, v
+    SELECT stock_code, stock_name, sector, active_master, as_of_date, d, o, h, l, c, v
     FROM ranked_bars
     -- Keep the full valid history so recursive EMA values match Python.
     ORDER BY stock_code, d
   ` as unknown as DbBar[];
 
-  if (!records.length) return { asOfDate: null, loadedTickers: 0, eligibleTickers: 0, rows: [] };
+  if (!records.length) return { asOfDate: null, activeMasterTickers: 0, loadedTickers: 0, eligibleTickers: 0, rows: [] };
 
   const grouped = new Map<string, { name: string; sector: string | null; bars: Bar[] }>();
   for (const row of records) {
@@ -112,5 +115,5 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
     };
   });
 
-  return { asOfDate, loadedTickers: grouped.size, eligibleTickers: eligible.length, rows };
+  return { asOfDate, activeMasterTickers: Number(records[0].active_master), loadedTickers: grouped.size, eligibleTickers: eligible.length, rows };
 }
