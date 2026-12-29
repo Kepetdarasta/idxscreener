@@ -36,7 +36,9 @@ function href(params: SearchParams, page: number, view?: string | null) {
 
 export default async function Kombinasi({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const { rows: allRows, asOfDate, loadedTickers, eligibleTickers } = await getCombinedRanking();
+  const { rows: allRows, asOfDate, activeMasterTickers, loadedTickers, eligibleTickers } = await getCombinedRanking();
+  const sectorCoverage = allRows.filter((row) => row.sector).length;
+  const unclassifiedEligible = Math.max(0, eligibleTickers - sectorCoverage);
   const selected = params.view && ORDER.includes(params.view as CombinedCategory) ? params.view as CombinedCategory : null;
   const q = (params.q ?? "").trim().slice(0, 60);
   const sectors = [...new Set(allRows.map((row) => row.sector).filter((sector): sector is string => Boolean(sector)))].sort();
@@ -69,7 +71,8 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
       </p>
 
       <div className="rule">
-        <p><b>Cakupan:</b> {eligibleTickers} saham eligible dari {loadedTickers} saham yang memiliki histori OHLCV; master aktif tetap 945 saham.</p>
+        <p><b>Cakupan:</b> {eligibleTickers} saham eligible dari {loadedTickers} saham aktif yang memiliki histori OHLCV; master aktif saat ini {activeMasterTickers} saham.</p>
+        <p><b>Kelengkapan sektor:</b> {sectorCoverage} dari {eligibleTickers} saham eligible memiliki klasifikasi sektor; {unclassifiedEligible} saham belum terklasifikasi. Saham tanpa sektor tetap tampil pada pilihan Semua sektor, tetapi tidak masuk hasil filter sektor tertentu.</p>
         <p><b>Policy A:</b> hanya candle valid dengan volume positif tepat pada tanggal screening yang masuk peringkat. Candle volume nol tetap disimpan, tetapi tidak dihitung sebagai sesi indikator.</p>
         <p><b>Skor 0–100:</b> ADMD 20, Swing 20, tren MA50 15, struktur HH/HL atau LH/LL 15, zona SMC 10, momentum 10, dan konfirmasi volume 10. Skor adalah prioritas heuristik, bukan probabilitas return.</p>
         <p><b>Catatan SMC:</b> zona Premium/Discount/Equilibrium adalah proxy posisi harga terhadap rentang high–low 60 sesi. Market Structure memakai pivot high/low yang telah terkonfirmasi; bukan klaim membaca order flow institusional, order block, atau liquidity sweep.</p>
@@ -140,7 +143,7 @@ export default async function Kombinasi({ searchParams }: { searchParams: Promis
                   <td>{zoneLabel(row.smcZone)}{row.rangePosition != null ? <small className="muted">{(row.rangePosition * 100).toFixed(0)}% dari low–high 60s</small> : null}</td>
                   <td className="num">{row.momentum20 != null ? `${row.momentum20 >= 0 ? "+" : ""}${row.momentum20.toFixed(1)}%` : "–"}</td>
                   <td className="num">{row.volumeRatio20 != null ? `${row.volumeRatio20.toFixed(2)}x` : "–"}</td>
-                  <td className="num"><b>{row.score.toFixed(1)}</b><small className="muted">A {row.scoreBreakdown.admd.toFixed(1)} · S {row.scoreBreakdown.swing.toFixed(1)} · T {row.scoreBreakdown.trend} · M {row.scoreBreakdown.structure} · SMC {row.scoreBreakdown.smc} · Mom {row.scoreBreakdown.momentum.toFixed(1)} · Vol {row.scoreBreakdown.volume.toFixed(1)}</small></td>
+                  <td className="num"><b>{row.score.toFixed(1)}</b><small className="muted">ADMD {row.scoreBreakdown.admd.toFixed(1)} · Swing {row.scoreBreakdown.swing.toFixed(1)} · Tren {row.scoreBreakdown.trend} · Struktur {row.scoreBreakdown.structure} · SMC {row.scoreBreakdown.smc} · Momentum {row.scoreBreakdown.momentum.toFixed(1)} · Volume {row.scoreBreakdown.volume.toFixed(1)}</small></td>
                   <td className="num">{idr(row.close)}</td><td className="num">{idr(row.stop)}</td><td className="num">{idr(row.target)}</td>
                   <td>{row.trend === "above_ma50" ? <span className="pos">Di atas MA50</span> : row.trend === "below_ma50" ? <span className="neg">Di bawah MA50</span> : <span className="muted">Belum cukup</span>}</td>
                 </tr>
