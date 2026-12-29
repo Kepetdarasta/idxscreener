@@ -308,15 +308,17 @@ export async function GET(request: Request) {
 
     const failed = results.filter((result) => result.error);
     const successful = results.filter((result) => !result.error);
+    const noDataTickers = successful.filter((result) => result.bars.length === 0).length;
     const bars = successful.flatMap((result) => result.bars);
     const invalidRows = results.reduce((sum, result) => sum + result.invalidRows, 0);
     const failureLimit = Math.max(5, Math.ceil(batch.length * 0.1));
     const finishedAt = new Date();
-    const errorMessage = failed.length
-      ? failed.slice(0, 12).map((result) => result.error).join(" | ")
-      : invalidRows
-        ? `${invalidRows} invalid Yahoo candle rows were skipped.`
-        : null;
+    const warnings = [
+      failed.length ? failed.slice(0, 12).map((result) => result.error).join(" | ") : null,
+      invalidRows ? `${invalidRows} invalid Yahoo candle rows were skipped.` : null,
+      noDataTickers ? `${noDataTickers} tickers returned no Yahoo candles in the requested range; master rows were retained.` : null,
+    ].filter(Boolean);
+    const errorMessage = warnings.length ? warnings.join(" | ") : null;
 
     if (failed.length > failureLimit) {
       await writeBatchLog({
@@ -429,6 +431,7 @@ export async function GET(request: Request) {
         batch_stocks: batch.length,
         successful_requests: successful.length,
         failed_requests: failed.length,
+        no_data_tickers: noDataTickers,
         invalid_rows_skipped: invalidRows,
         ohlcv_rows_upserted: bars.length,
         latest_trade_date: latestTradeDate,
