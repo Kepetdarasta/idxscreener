@@ -7,7 +7,7 @@ const TABS = [
   { href: "/siklus", label: "Siklus ADMD" },
   { href: "/all", label: "Semua saham" },
   { href: "/data-health", label: "Data Freshness" },
-  { href: "/kombinasi", label: "Kombinasi" },
+  { href: "/kombinasi", label: "Hybrid Screener" },
   { href: "/heatmap", label: "Heatmap sektor" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/panduan", label: "Panduan" },
