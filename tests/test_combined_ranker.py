@@ -42,13 +42,17 @@ class CombinedRankingTests(unittest.TestCase):
              "close": 368, "stop_price": 350.86, "target_price": 402.29},
         ])
         trend = pd.DataFrame([{"ticker": "ACES", "close": 368, "ma50": 360}])
+        context = pd.DataFrame([{
+            "ticker": "ACES", "market_structure": "bullish", "smc_zone": "discount",
+            "momentum20": 10, "momentum60": 10, "volume_ratio20": 2, "ma50_rising": True,
+        }])
 
-        result = rank_combined(admd, swing, trend)
+        result = rank_combined(admd, swing, trend, context)
         row = result.iloc[0]
         self.assertEqual(row["ticker"], "ACES")
         self.assertEqual(row["category"], "konfirmasi_awal")
         self.assertEqual(row["trend_status"], "above_ma50")
-        self.assertEqual(row["score"], 87.1)
+        self.assertEqual(row["score"], 92.6)
         self.assertEqual(row["stop_price"], 350.86)
         self.assertEqual(row["target_price"], 402.29)
 
@@ -60,9 +64,15 @@ class CombinedRankingTests(unittest.TestCase):
         swing = pd.DataFrame([
             {"ticker": "ABCD", "signal": "Swing_Confirmed_Bullish", "strength": 8.0, "close": 100},
         ])
-        row = rank_combined(admd, swing).iloc[0]
+        trend = pd.DataFrame([{"ticker": "ABCD", "close": 100, "ma50": 90}])
+        context = pd.DataFrame([{
+            "ticker": "ABCD", "market_structure": "bullish", "smc_zone": "discount",
+            "momentum20": 10, "momentum60": 10, "volume_ratio20": 2, "ma50_rising": True,
+        }])
+        row = rank_combined(admd, swing, trend, context).iloc[0]
         self.assertEqual(row["admd_signal"], "Mark Up")
         self.assertEqual(row["category"], "konfirmasi_kuat")
+        self.assertEqual(row["score"], 91.0)
 
     def test_bearish_swing_warning_blocks_bullish_candidate(self):
         admd = pd.DataFrame([
@@ -90,7 +100,7 @@ class CombinedRankingTests(unittest.TestCase):
         swing = pd.DataFrame([{"ticker": "BEAR", "signal": "Swing_Exit_Warning", "strength": 8.0, "close": 50}])
         trend = pd.DataFrame([{"ticker": "BEAR", "close": 50, "ma50": 45}])
         row = rank_combined(pd.DataFrame(), swing, trend).iloc[0]
-        self.assertEqual(row["score"], 0.0)
+        self.assertEqual(row["score"], 10.0)
         self.assertEqual(row["category"], "waspada")
 
     def test_rank_is_deterministic_and_ticker_union_is_used(self):
