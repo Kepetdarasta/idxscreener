@@ -85,18 +85,16 @@ export function normalizeYahooChartPayload(
     const close = quote.close?.[index];
     const volume = quote.volume?.[index];
 
-    const numeric = [open, high, low, close, volume];
     if (
-      numeric.some((value) => value === null || value === undefined || !Number.isFinite(value))
-      || (open ?? 0) <= 0
-      || (high ?? 0) <= 0
-      || (low ?? 0) <= 0
-      || (close ?? 0) <= 0
-      || (volume ?? -1) < 0
+      open === null || open === undefined || !Number.isFinite(open) || open <= 0
+      || high === null || high === undefined || !Number.isFinite(high) || high <= 0
+      || low === null || low === undefined || !Number.isFinite(low) || low <= 0
+      || close === null || close === undefined || !Number.isFinite(close) || close <= 0
+      || volume === null || volume === undefined || !Number.isFinite(volume) || volume < 0
       || !Number.isInteger(volume)
-      || (high ?? 0) < Math.max(open ?? 0, close ?? 0)
-      || (low ?? 0) > Math.min(open ?? 0, close ?? 0)
-      || (high ?? 0) < (low ?? 0)
+      || high < Math.max(open, close)
+      || low > Math.min(open, close)
+      || high < low
     ) {
       invalidRows += 1;
       continue;
