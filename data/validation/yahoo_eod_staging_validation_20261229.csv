@@ -1,0 +1,20 @@
+metric,value,notes
+stock_master_rows,945,All evidence-reviewed ordinary shares imported to STAGING
+verified_ordinary_shares,945,Instrument type and listing evidence recorded
+special_monitoring_shares,49,Stored with special_monitoring_status=true and no synthetic listing board
+yahoo_tickers_with_history,917,Distinct tickers with Yahoo chart candles in two-year bootstrap
+tickers_without_yahoo_history,28,Kept in master; see yahoo_coverage_gaps_20261229.csv
+yahoo_ohlcv_rows,429472,Unique stock_code/trade_date rows
+first_yahoo_trade_date,2024-12-30,Two-year Yahoo chart bootstrap
+latest_yahoo_trade_date,2026-12-29,Daily EOD smoke test completed
+volume_unit,shares,Exact public IDX Stock Summary matches for AADI AALI ACES on 2026-11-20
+zero_volume_rows,29215,Retained under Policy A
+null_volume_rows,0,All stored Yahoo rows have volume
+negative_volume_rows,0,No negative volume stored
+invalid_ohlc_rows_persisted,0,Invalid Yahoo candle rows skipped before upsert
+duplicate_stock_date_rows,0,Unique stock_code/trade_date constraint verified
+price_adjustment,unknown,auto_adjust=false does not prove corporate-action normalization
+invalid_bootstrap_candles_skipped,8,Skipped rather than persisted
+invalid_daily_candles_skipped,108,Skipped rather than persisted
+bootstrap_request_failures,0,All 945 ticker requests completed successfully
+daily_request_failures,0,All 945 ticker requests completed successfully
