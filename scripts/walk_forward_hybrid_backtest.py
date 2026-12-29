@@ -65,8 +65,14 @@ def metrics(rows: list[dict], horizon: int) -> dict:
     }
 
 
-def evaluate_variant(rows: list[dict], variant: str, date_set: set[str]) -> dict:
-    selected_rows = [row for row in rows if row["date"] in date_set]
+def evaluate_variant(
+    rows: list[dict], variant: str, date_set: set[str], label_cutoff: str | None = None,
+) -> dict:
+    selected_rows = [
+        row for row in rows
+        if row["date"] in date_set
+        and (label_cutoff is None or row["label_end_date"] < label_cutoff)
+    ]
     by_date: dict[str, list[dict]] = defaultdict(list)
     for row in selected_rows:
         by_date[row["date"]].append(row)
@@ -167,6 +173,7 @@ def main() -> None:
                 continue
             record = {
                 "date": as_of,
+                "label_end_date": pd.Timestamp(future.index[max(HORIZONS) - 1]).date().isoformat(),
                 "ticker": ticker,
                 "close": entry,
                 "rank_baseline": int(row["rank"]),
@@ -199,8 +206,9 @@ def main() -> None:
         csv_rows.append(item)
     pd.DataFrame(csv_rows).to_csv(OUTPUT / "walk_forward_observations.csv", index=False)
 
+    validation_start = min(test_dates)
     train_summary = {
-        variant: evaluate_variant(observations, variant, train_dates)
+        variant: evaluate_variant(observations, variant, train_dates, label_cutoff=validation_start)
         for variant in WEIGHT_SETS
     }
     viable = [
@@ -242,7 +250,7 @@ def main() -> None:
         "holdout_metrics": test_summary,
         "notes": [
             "All signals are recomputed at each historical as-of date; future bars are not passed to detectors.",
-            "A 20-active-session purge separates calibration labels from the untouched validation period; no training forward window overlaps holdout dates.",
+            "A 20-active-session purge separates calibration dates from holdout; training observations are additionally filtered by each ticker's exact 20th future active-session date so no training label crosses into validation.",
             "Forward returns and MAE use the next positive-volume valid sessions for each ticker.",
             "The selected variant is a calibration candidate only; current screener weights are unchanged.",
             "This historical simulation excludes fees, slippage, taxes, market impact and corporate-action adjustment uncertainty.",
