@@ -37,6 +37,7 @@ export type CombinedRow = {
 };
 export type CombinedResult = {
   asOfDate: string | null;
+  activeMasterTickers: number;
   loadedTickers: number;
   eligibleTickers: number;
   rows: CombinedRow[];
