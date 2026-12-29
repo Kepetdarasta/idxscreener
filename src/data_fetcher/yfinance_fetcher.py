@@ -135,7 +135,11 @@ def download_history(
     end_date,
     interval: str = "1d",
 ) -> Dict[str, pd.DataFrame]:
-    """Download provider OHLCV for [start_date, end_date) with auto_adjust=False.\n\n    This avoids yfinance applying its automatic OHLC adjustment, but does not\n    prove that Yahoo has not already applied split/rights normalization. The\n    canonical price-adjustment status therefore remains unknown pending audit.
+    """Download provider OHLCV for [start_date, end_date) with auto_adjust=False.
+
+    This avoids yfinance applying its automatic OHLC adjustment, but does not
+    prove that Yahoo has not already applied split/rights normalization. The
+    canonical price-adjustment status therefore remains unknown pending audit.
 
     Zero-volume and structurally invalid rows are retained for later audit.
     Yahoo's end_date is exclusive. This function performs no database writes.
