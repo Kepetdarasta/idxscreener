@@ -1,0 +1,4 @@
+stock_code,trade_date,idx_snapshot_date,idx_volume_shares,yahoo_volume,match,idx_source_url,yahoo_source_url
+AADI,2026-11-20,2026-11-23,9142100,9142100,true,https://www.idx.co.id/en/market-data/trading-summary/stock-summary,https://finance-nimbus-production.finance.yahoo.com/quote/AADI.JK/history/
+AALI,2026-11-20,2026-11-23,1037600,1037600,true,https://www.idx.co.id/en/market-data/trading-summary/stock-summary,https://finance.yahoo.com/quote/AALI.JK/history/
+ACES,2026-11-20,2026-11-23,31678400,31678400,true,https://www.idx.co.id/en/market-data/trading-summary/stock-summary,https://finance.yahoo.com/quote/ACES.JK/history/
