@@ -98,6 +98,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
       score: row.score,
       admdSignal: row.admdSignal,
       admdStrength: row.admdStrength,
+      admdStatus: row.admdStatus,
       swingSignal: row.swingSignal,
       swingStrength: row.swingStrength,
       close: row.close ?? stock.bars[stock.bars.length - 1].c,
