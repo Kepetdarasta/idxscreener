@@ -41,7 +41,9 @@ class SourceProvenance:
         return cls(
             source="yahoo_finance",
             fetched_at=fetched_at or datetime.now(timezone.utc),
-            # auto_adjust=False prevents yfinance's automatic OHLC scaling,\n            # but Yahoo may still normalize historical splits/rights events.\n            # Keep canonical adjustment semantics unknown until reconciled.\n            price_adjustment="unknown",
+            # auto_adjust=False prevents yfinance's automatic OHLC scaling,
+            # but Yahoo may still normalize historical splits/rights events.
+            # Keep canonical adjustment semantics unknown until reconciled.\n            price_adjustment="unknown",
             volume_unit="unknown",
             source_version="yfinance_auto_adjust_false",
         )
