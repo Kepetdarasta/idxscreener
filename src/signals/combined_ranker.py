@@ -25,7 +25,7 @@ BEARISH_SWING = {
 }
 
 OUTPUT_COLUMNS = [
-    "ticker", "rank", "category", "score", "admd_signal", "admd_strength",
+    "ticker", "rank", "category", "score", "admd_signal", "admd_strength", "admd_status",
     "swing_signal", "swing_strength", "close", "stop_price", "target_price",
     "trend_status", "risk_flags", "reason", "market_structure", "smc_zone",
     "range_position", "momentum20", "volume_ratio20", "score_breakdown",
@@ -260,7 +260,7 @@ def rank_combined(
 
         results.append({
             "ticker": ticker, "category": category, "score": score,
-            "admd_signal": a_signal, "admd_strength": a_strength,
+            "admd_signal": a_signal, "admd_strength": a_strength if a_strength is not None else a_bear_strength,\n            "admd_status": a_signal or a_bear_signal,
             "swing_signal": s_signal, "swing_strength": s_strength,
             "close": close, "stop_price": stop, "target_price": target,
             "trend_status": trend_status, "risk_flags": risk_flags,
