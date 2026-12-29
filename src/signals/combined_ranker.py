@@ -127,7 +127,7 @@ def rank_combined(
     context: Optional[pd.DataFrame] = None,
     tickers: Optional[list[str]] = None,
 ) -> pd.DataFrame:
-    """Return a deterministic combined ranking for the union of signal tickers.
+    """Return a deterministic ranking for every eligible ticker plus signal tickers.
 
     Score 0-100: ADMD 20, Swing 20, trend 15, market structure 15,
     SMC range location 10, momentum 10, and volume confirmation 10.
@@ -186,7 +186,8 @@ def rank_combined(
             if pd.notna(close_t) and pd.notna(ma50) and ma50 > 0:
                 trend_status = "above_ma50" if close_t > ma50 else "below_ma50"
         ctx = context_map.get(ticker, {})
-        points_trend = (15.0 if ctx.get("ma50_rising") is True else 10.0) if trend_status == "above_ma50" else 0.0
+        ma50_rising = ctx.get("ma50_rising")
+        points_trend = (15.0 if ma50_rising is not None and not pd.isna(ma50_rising) and bool(ma50_rising) else 10.0) if trend_status == "above_ma50" else 0.0
         market_structure = ctx.get("market_structure", "insufficient")
         smc_zone = ctx.get("smc_zone", "insufficient")
         points_structure = 15.0 if market_structure == "bullish" else 7.0 if market_structure == "range" else 0.0
