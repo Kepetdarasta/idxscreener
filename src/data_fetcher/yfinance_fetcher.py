@@ -47,6 +47,12 @@ def _cache_is_usable(frame: pd.DataFrame, period: str, today=None) -> bool:
     """Reject cache files that cannot cover the requested period or are stale."""
     if frame is None or frame.empty or not isinstance(frame.index, pd.DatetimeIndex):
         return False
+    # Reject legacy adjusted-price cache files; only reuse caches tagged with the
+    # current explicit auto_adjust=False source contract.
+    if "source_version" not in frame.columns:
+        return False
+    if not frame["source_version"].eq("yahoo_auto_adjust_false").all():
+        return False
     start = _period_start(period, today=today)
     if start is None:
         return False
@@ -255,7 +261,7 @@ def _download_batch(tickers: List[str], period: str, interval: str) -> Dict[str,
                 symbols[0] if len(symbols) == 1 else symbols,
                 period=period,
                 interval=interval,
-                auto_adjust=True,
+                auto_adjust=False,
                 group_by="ticker",
                 progress=False,
                 threads=False,
@@ -298,6 +304,7 @@ def _process_df(df: pd.DataFrame) -> Optional[pd.DataFrame]:
         out["vol_avg20"] = out["Volume"].rolling(20, min_periods=5).mean()
         out["vol_ratio"] = out["Volume"] / out["vol_avg20"]
         out["high_5d"] = out["High"].shift(1).rolling(5, min_periods=3).max()
+        out["source_version"] = "yahoo_auto_adjust_false"
         return out
     except Exception:
         logger.warning("_process_df error", exc_info=True)
