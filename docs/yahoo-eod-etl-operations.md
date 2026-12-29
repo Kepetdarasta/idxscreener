@@ -48,3 +48,11 @@
 3. Create the dedicated Production writer role and set only the Production ETL environment variables.
 4. Import the 945-stock master and run the two-year Production bootstrap.
 5. Disable the Production bootstrap gate and confirm the Production cron is configured for 18:00 WIB.
+
+## Data Freshness Monitor
+- The web dashboard reads `etl_log` and `etl_job_state` using the dashboard's read-only role; it never invokes the ETL route.
+- STAGING preview's `hybrid_preview_ro` role has SELECT-only access to these two monitoring tables.
+- Before 20:00 WIB, candles dated today are labelled provisional (`CURRENT_SESSION_UNCONFIRMED`), not future data. This gives the 18:00 WIB EOD cron time to finish.
+- From 20:00 WIB on a reviewed IDX trading day, today's date becomes the expected EOD session.
+- No-history tickers, zero-volume candles, missing expected-date candles, invalid OHLC, and actual future-dated candles remain distinct statuses.
+- Batch warnings (invalid Yahoo rows skipped and tickers returning no Yahoo history) are shown separately from request failures.
