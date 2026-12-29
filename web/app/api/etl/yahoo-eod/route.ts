@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const PROCESS_NAME = "yahoo_eod";
-const BATCH_SIZE = 100;
-const FETCH_CONCURRENCY = 15;
+const BATCH_SIZE = 1000;
+const FETCH_CONCURRENCY = 20;
 const STAGING_ALLOWED_HOST = "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech";
 const VOLUME_EVIDENCE =
   "IDX public Stock Summary vs Yahoo Finance .JK exact volume matches for AADI, AALI and ACES on 2026-11-20; volume stored in shares, not lots.";
