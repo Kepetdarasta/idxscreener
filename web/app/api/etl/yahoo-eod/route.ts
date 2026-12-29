@@ -184,8 +184,8 @@ export async function GET(request: Request) {
           price_adjustment = EXCLUDED.price_adjustment,
           volume_unit = EXCLUDED.volume_unit,
           volume_unit_evidence = EXCLUDED.volume_unit_evidence,
-          value_source = COALESCE(public.daily_ohlcv.value_source, 'legacy_unverified'),
-          frequency_source = COALESCE(public.daily_ohlcv.frequency_source, 'legacy_unverified'),
+          value_source = COALESCE(daily_ohlcv.value_source, 'legacy_unverified'),
+          frequency_source = COALESCE(daily_ohlcv.frequency_source, 'legacy_unverified'),
           ingested_at = EXCLUDED.ingested_at
       `;
       await sql.query(query, params);
