@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { detectAdmd, detectSwing, roundEven, rankCombinedSignals } from "../lib/combined-engine.ts";
+import { analyzeMarketContext, detectAdmd, detectSwing, roundEven, rankCombinedSignals } from "../lib/combined-engine.ts";
 
 function bars(count: number) {
   return Array.from({ length: count }, (_, i) => ({
@@ -113,4 +113,45 @@ test("shared Python/TypeScript combined ranking golden fixture", () => {
     trend_status: row.trend, risk_flags: row.riskFlags,
   }));
   assert.deepEqual(actual, fixture.expected);
+});
+
+
+test("market context identifies bullish structure, SMC range position, momentum and volume expansion", () => {
+  const rising: Bar[] = Array.from({ length: 80 }, (_, i) => {
+    const base = 100 + i * 0.5 + Math.sin(i * 0.7) * 5;
+    return { d: `2026-01-${String(i + 1).padStart(2, "0")}`, o: base - 0.2, h: base + 1, l: base - 1, c: base, v: i === 79 ? 2500 : 1000 };
+  });
+  const result = analyzeMarketContext(rising);
+  assert.equal(result.marketStructure, "bullish");
+  assert.ok(result.momentum20 !== null && result.momentum20 > 0);
+  assert.ok(result.momentum60 !== null && result.momentum60 > 0);
+  assert.ok(result.volumeRatio20 !== null && result.volumeRatio20 > 2);
+  assert.ok(result.rangePosition !== null && result.rangePosition >= 0 && result.rangePosition <= 1);
+  assert.notEqual(result.smcZone, "insufficient");
+});
+
+test("hybrid ranker includes eligible tickers with no detected signals", () => {
+  const trend = [{ ticker: "NEUTRAL", close: 100, ma50: 90 }];
+  const context = [{
+    ticker: "NEUTRAL", marketStructure: "range" as const, smcZone: "equilibrium" as const,
+    momentum20: 0, momentum60: 0, volumeRatio20: 1, ma50Rising: false,
+  }];
+  const rows = rankCombinedSignals([], [], trend, context, ["NEUTRAL"]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ticker, "NEUTRAL");
+  assert.equal(rows[0].category, "waspada");
+  assert.equal(rows[0].score, 22);
+});
+
+test("hybrid score breakdown never exceeds 100 points", () => {
+  const trend = [{ ticker: "MAX", close: 100, ma50: 90 }];
+  const context = [{
+    ticker: "MAX", marketStructure: "bullish" as const, smcZone: "discount" as const,
+    momentum20: 10, momentum60: 10, volumeRatio20: 2, ma50Rising: true,
+  }];
+  const admd = [{ ticker: "MAX", signal: "Mark Up", strength: 10, close: 100 }];
+  const swing = [{ ticker: "MAX", signal: "Swing_Confirmed_Bullish", strength: 10, close: 100 }];
+  const row = rankCombinedSignals(admd, swing, trend, context)[0];
+  assert.equal(row.score, 100);
+  assert.equal(Object.values(row.scoreBreakdown).reduce((sum, value) => sum + value, 0), 100);
 });
