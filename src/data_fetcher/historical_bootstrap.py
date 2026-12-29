@@ -21,7 +21,7 @@ MANIFEST_FIELDS = [
     "invalid_candle_rows", "download_status", "error_message",
     "payload_checksum",
 ]
-SOURCE = "yahoo_finance_unadjusted"
+SOURCE = "yahoo_finance_auto_adjust_false"
 SUCCESS, PARTIAL, FAILED, REVIEW_REQUIRED = (
     "SUCCESS", "PARTIAL", "FAILED", "REVIEW_REQUIRED"
 )
@@ -104,7 +104,7 @@ def run_bootstrap(
         str(code).strip().upper() for code in tickers if str(code).strip()
     ))
     root = Path(root_dir)
-    data_dir = root / "data" / "yahoo_unadjusted"
+    data_dir = root / "data" / "yahoo_auto_adjust_false"
     manifest_path = root / "manifests" / "bootstrap_manifest.csv"
     data_dir.mkdir(parents=True, exist_ok=True)
     rows = _read_manifest(manifest_path)
