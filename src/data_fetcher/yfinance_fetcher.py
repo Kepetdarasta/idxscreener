@@ -135,7 +135,7 @@ def download_history(
     end_date,
     interval: str = "1d",
 ) -> Dict[str, pd.DataFrame]:
-    """Download raw adjusted OHLCV for [start_date, end_date), without cache/features.
+    """Download raw (unadjusted) OHLCV for [start_date, end_date), without cache/features.
 
     Zero-volume and structurally invalid rows are retained for later audit.
     Yahoo's end_date is exclusive. This function performs no database writes.
@@ -168,7 +168,7 @@ def _download_history_batch(
                 start=start_date,
                 end=end_date,
                 interval=interval,
-                auto_adjust=True,
+                auto_adjust=False,
                 group_by="ticker",
                 progress=False,
                 threads=False,
