@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from src.signals.combined_ranker import rank_combined, run_combined
+from src.signals.combined_ranker import _market_context, rank_combined, run_combined
 import json
 from pathlib import Path
 
@@ -141,6 +141,35 @@ class CombinedRankingTests(unittest.TestCase):
     def test_invalid_input_schema_fails_clearly(self):
         with self.assertRaises(ValueError):
             rank_combined(pd.DataFrame([{"code": "ABC"}]), pd.DataFrame())
+
+    def test_market_context_detects_structure_smc_momentum_and_volume(self):
+        import math
+        rows = []
+        for i in range(80):
+            base = 100 + i * 0.5 + math.sin(i * 0.7) * 5
+            rows.append({
+                "Open": base - 0.2, "High": base + 1, "Low": base - 1,
+                "Close": base, "Volume": 2500 if i == 79 else 1000,
+            })
+        frame = pd.DataFrame(rows, index=pd.date_range("2026-01-01", periods=80, freq="B"))
+        result = _market_context(frame)
+        self.assertEqual(result["market_structure"], "bullish")
+        self.assertGreater(result["momentum20"], 0)
+        self.assertGreater(result["momentum60"], 0)
+        self.assertGreater(result["volume_ratio20"], 2)
+        self.assertIn(result["smc_zone"], {"discount", "equilibrium", "premium"})
+
+    def test_ranker_includes_eligible_tickers_without_signals(self):
+        trend = pd.DataFrame([{"ticker": "NEUTRAL", "close": 100, "ma50": 90}])
+        context = pd.DataFrame([{
+            "ticker": "NEUTRAL", "market_structure": "range", "smc_zone": "equilibrium",
+            "momentum20": 0, "momentum60": 0, "volume_ratio20": 1, "ma50_rising": False,
+        }])
+        result = rank_combined(pd.DataFrame(), pd.DataFrame(), trend, context, ["NEUTRAL"])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.iloc[0]["ticker"], "NEUTRAL")
+        self.assertEqual(result.iloc[0]["category"], "waspada")
+        self.assertEqual(result.iloc[0]["score"], 34.0)
 
 
 if __name__ == "__main__":
