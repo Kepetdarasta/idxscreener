@@ -2,9 +2,9 @@
  * Read-only IDX freshness assessment for the web Data Health page.
  *
  * Calendar coverage is deliberately limited to the reviewed 2026–2027
- * exchange calendars. The expected date is the most recent completed
- * trading session strictly before today's Jakarta calendar date. This
- * avoids flagging an in-progress session before EOD data is published.
+ * exchange calendars. Before 20:00 WIB the expected date is the prior
+ * completed session; after the daily ETL window, today's session may be
+ * assessed. Current-day candles remain provisional until that cutoff.
  */
 export type CalendarStatus = "TRADING_DAY" | "EXCHANGE_HOLIDAY" | "WEEKEND" | "UNSUPPORTED_CALENDAR";
 export type FreshnessStatus =
