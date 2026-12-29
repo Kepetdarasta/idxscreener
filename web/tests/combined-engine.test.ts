@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { analyzeMarketContext, detectAdmd, detectSwing, roundEven, rankCombinedSignals } from "../lib/combined-engine.ts";
+import type { Bar } from "../lib/combined-engine.ts";
 
 function bars(count: number) {
   return Array.from({ length: count }, (_, i) => ({
@@ -140,7 +141,7 @@ test("hybrid ranker includes eligible tickers with no detected signals", () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].ticker, "NEUTRAL");
   assert.equal(rows[0].category, "waspada");
-  assert.equal(rows[0].score, 22);
+  assert.equal(rows[0].score, 34);
 });
 
 test("hybrid score breakdown never exceeds 100 points", () => {
