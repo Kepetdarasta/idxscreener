@@ -41,7 +41,7 @@ class SourceProvenance:
         return cls(
             source="yahoo_finance",
             fetched_at=fetched_at or datetime.now(timezone.utc),
-            price_adjustment="adjusted",
+            price_adjustment="unadjusted",
             volume_unit="unknown",
             source_version="yfinance",
         )
