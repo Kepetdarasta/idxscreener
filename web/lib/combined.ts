@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { analyzeMarketContext, detectAdmd, detectSwing, sma, rankCombinedSignals } from "./combined-engine";
-import type { Bar, CombinedCategory, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
+import type { Bar, CombinedCategory, CombinedContextInput, CombinedResult, CombinedRow, CombinedSignalInput, CombinedTrendInput } from "./combined-engine";
 export type { CombinedCategory } from "./combined-engine";
 
 type DbBar = {
@@ -58,7 +58,7 @@ export async function getCombinedRanking(): Promise<CombinedResult> {
   const admdInputs: CombinedSignalInput[] = [];
   const swingInputs: CombinedSignalInput[] = [];
   const trendInputs: CombinedTrendInput[] = [];
-  const contextInputs = [];
+  const contextInputs: CombinedContextInput[] = [];
 
   for (const [ticker, stock] of eligible) {
     const bars = stock.bars;
