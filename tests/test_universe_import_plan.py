@@ -41,6 +41,9 @@ class StocksImportPlanTests(unittest.TestCase):
         plan = build_stocks_import_plan([valid, unknown])
         self.assertEqual(plan["approved_row_count"], 1)
         self.assertEqual(plan["rows"][0]["stock_code"], "ABCD")
+        self.assertEqual(plan["rows"][0]["board"], "MAIN")
+        self.assertTrue(plan["rows"][0]["instrument_type_verified"])
+        self.assertFalse(plan["rows"][0]["special_monitoring_status"])
         self.assertFalse(plan["database_write_performed"])
         self.assertEqual(plan["operation"], "PROPOSED_UPSERT_ONLY")
 
@@ -82,6 +85,16 @@ class StocksImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["rows"], [])
         self.assertEqual(plan["excluded_count"], 1)
 
+    def test_special_monitoring_is_not_misclassified_as_listing_board(self):
+        row = self.record(stock_code="WXYZ", listing_board="Pemantauan Khusus")
+        plan = build_stocks_import_plan([row])
+        self.assertIsNone(plan["rows"][0]["board"])
+        self.assertTrue(plan["rows"][0]["special_monitoring_status"])
+
+    def test_unknown_listing_board_is_rejected(self):
+        row = self.record(stock_code="WXYZ", listing_board="Unknown Board")
+        with self.assertRaisesRegex(ValueError, "unsupported IDX listing board"):
+            build_stocks_import_plan([row])
 
 if __name__ == "__main__":
     unittest.main()
