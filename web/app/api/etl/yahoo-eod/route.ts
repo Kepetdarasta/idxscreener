@@ -200,18 +200,16 @@ export async function GET(request: Request) {
     errorMessage: string | null;
     startedAt: string;
     finishedAt: string;
-    durationSeconds: number;
   }): Promise<void> => {
     await sql`
       INSERT INTO public.etl_log (
         run_date, process_name, status, stocks_total, stocks_success,
-        stocks_failed, error_message, started_at, finished_at, duration_sec
+        stocks_failed, error_message, started_at, finished_at
       )
       VALUES (
         ${values.runDate}, ${values.processName}, ${values.status},
         ${values.stocksTotal}, ${values.stocksSuccess}, ${values.stocksFailed},
-        ${values.errorMessage}, ${values.startedAt}, ${values.finishedAt},
-        ${values.durationSeconds}
+        ${values.errorMessage}, ${values.startedAt}, ${values.finishedAt}
       )
     `;
   };
@@ -314,7 +312,6 @@ export async function GET(request: Request) {
     const invalidRows = results.reduce((sum, result) => sum + result.invalidRows, 0);
     const failureLimit = Math.max(5, Math.ceil(batch.length * 0.1));
     const finishedAt = new Date();
-    const durationSeconds = Math.max(1, Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000));
     const errorMessage = failed.length
       ? failed.slice(0, 12).map((result) => result.error).join(" | ")
       : invalidRows
@@ -332,8 +329,7 @@ export async function GET(request: Request) {
         errorMessage,
         startedAt: startedAt.toISOString(),
         finishedAt: finishedAt.toISOString(),
-        durationSeconds,
-      });
+       });
       await sql`
         UPDATE public.etl_job_state
         SET lease_until = NULL, last_error = ${errorMessage}, updated_at = now()
@@ -370,8 +366,7 @@ export async function GET(request: Request) {
       errorMessage,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
-      durationSeconds,
-    });
+     });
 
     await sql`
       UPDATE public.etl_job_state
@@ -404,14 +399,14 @@ export async function GET(request: Request) {
       await sql`
         INSERT INTO public.etl_log (
           run_date, process_name, status, stocks_total, stocks_success,
-          stocks_failed, error_message, started_at, finished_at, duration_sec
+          stocks_failed, error_message, started_at, finished_at
         )
         VALUES (
           ${runDate}, ${processName},
           ${Number(summary.stocks_failed) > 0 || Number(summary.partial_batches) > 0 ? "PARTIAL" : "SUCCESS"},
           ${summary.stocks_total}, ${summary.stocks_success}, ${summary.stocks_failed},
           ${Number(summary.stocks_failed) > 0 ? "One or more Yahoo ticker requests failed; see the matching batch log entries." : null},
-          ${startedAt.toISOString()}, ${finishedAt.toISOString()}, ${durationSeconds}
+          ${startedAt.toISOString()}, ${finishedAt.toISOString()}
         )
       `;
     }
