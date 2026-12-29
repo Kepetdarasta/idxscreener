@@ -166,7 +166,7 @@ def main() -> None:
                 window = future.iloc[:horizon]
                 exit_close = float(window["Close"].iloc[-1])
                 record[f"fwd_return_{horizon}"] = exit_close / entry - 1
-                record[f"mae_{horizon}"] = float(window["Low"].min()) / entry - 1
+                record[f"mae_{horizon}"] = min(float(window["Low"].min()) / entry - 1, 0.0)
                 record[f"mfe_{horizon}"] = float(window["High"].max()) / entry - 1
             for variant, weights in WEIGHT_SETS.items():
                 record[f"score_{variant}"] = weighted_score(row["score_breakdown"], weights)
