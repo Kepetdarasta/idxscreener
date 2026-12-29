@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const PROCESS_NAME = "yahoo_eod";
-const BATCH_SIZE = 1000;
+const DAILY_BATCH_SIZE = 1000;
+const BOOTSTRAP_BATCH_SIZE = 50;
 const FETCH_CONCURRENCY = 10;
 const STAGING_ALLOWED_HOST = "ep-little-dawn-ao4gpkez-pooler.c-2.ap-southeast-1.aws.neon.tech";
 const VOLUME_EVIDENCE =
@@ -101,6 +102,15 @@ export async function GET(request: Request) {
     );
   }
 
+  const requestUrl = new URL(request.url);
+  const mode = requestUrl.searchParams.get("mode") ?? "daily";
+  if (mode !== "daily" && mode !== "bootstrap") {
+    return NextResponse.json(
+      { ok: false, error: "Mode must be daily or bootstrap." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let target: TargetConfig;
   try {
     target = getTargetConfig();
@@ -111,12 +121,27 @@ export async function GET(request: Request) {
     );
   }
 
+  if (
+    mode === "bootstrap"
+    && target.target === "PRODUCTION"
+    && process.env.IDX_ETL_ALLOW_BOOTSTRAP !== "true"
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "Production bootstrap is not enabled." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const processName = mode === "bootstrap" ? "yahoo_eod_bootstrap" : PROCESS_NAME;
+  const batchLogName = `${processName}_batch`;
+  const batchSize = mode === "bootstrap" ? BOOTSTRAP_BATCH_SIZE : DAILY_BATCH_SIZE;
+  const yahooRange = mode === "bootstrap" ? "2y" : "10d";
   const startedAt = new Date();
   const runDate = jakartaDate(startedAt);
   const sql = neon(target.connectionString);
 
   const upsertBars = async (bars: YahooBar[]): Promise<void> => {
-    const chunkSize = 200;
+    const chunkSize = 1000;
     const columnsPerRow = 17;
     for (let offset = 0; offset < bars.length; offset += chunkSize) {
       const chunk = bars.slice(offset, offset + chunkSize);
@@ -157,6 +182,7 @@ export async function GET(request: Request) {
 
   const writeBatchLog = async (values: {
     runDate: string;
+    processName: string;
     status: string;
     stocksTotal: number;
     stocksSuccess: number;
@@ -172,7 +198,7 @@ export async function GET(request: Request) {
         stocks_failed, error_message, started_at, finished_at, duration_sec
       )
       VALUES (
-        ${values.runDate}, 'yahoo_eod_batch', ${values.status},
+        ${values.runDate}, ${values.processName}, ${values.status},
         ${values.stocksTotal}, ${values.stocksSuccess}, ${values.stocksFailed},
         ${values.errorMessage}, ${values.startedAt}, ${values.finishedAt},
         ${values.durationSeconds}
@@ -203,16 +229,16 @@ export async function GET(request: Request) {
       INSERT INTO public.etl_job_state (
         process_name, run_date, cursor_position, total_stocks, status
       )
-      VALUES (${PROCESS_NAME}, ${runDate}, 0, ${codes.length}, 'running')
+      VALUES (${processName}, ${runDate}, 0, ${codes.length}, 'running')
       ON CONFLICT (process_name, run_date) DO NOTHING
     `;
 
     const leaseRows = (await sql`
       UPDATE public.etl_job_state
-      SET lease_until = now() + interval '55 seconds',
+      SET lease_until = now() + interval '310 seconds',
           total_stocks = ${codes.length},
           updated_at = now()
-      WHERE process_name = ${PROCESS_NAME}
+      WHERE process_name = ${processName}
         AND run_date = ${runDate}
         AND status = 'running'
         AND (lease_until IS NULL OR lease_until < now())
@@ -223,12 +249,13 @@ export async function GET(request: Request) {
       const [state] = (await sql`
         SELECT cursor_position, total_stocks, status
         FROM public.etl_job_state
-        WHERE process_name = ${PROCESS_NAME} AND run_date = ${runDate}
+        WHERE process_name = ${processName} AND run_date = ${runDate}
       `) as JobState[];
       return NextResponse.json(
         {
           ok: true,
           target: target.target,
+          mode,
           status: state?.status ?? "busy",
           cursor: state?.cursor_position ?? 0,
           total: state?.total_stocks ?? codes.length,
@@ -239,7 +266,7 @@ export async function GET(request: Request) {
     }
 
     const cursor = Number(leaseRows[0].cursor_position);
-    const batch = codes.slice(cursor, cursor + BATCH_SIZE);
+    const batch = codes.slice(cursor, cursor + batchSize);
     if (batch.length === 0) {
       await sql`
         UPDATE public.etl_job_state
@@ -255,7 +282,7 @@ export async function GET(request: Request) {
 
     const results = await mapWithConcurrency(batch, FETCH_CONCURRENCY, async (stockCode): Promise<FetchResult> => {
       try {
-        const normalized = await fetchYahooDaily(stockCode, { asOfDate: runDate });
+        const normalized = await fetchYahooDaily(stockCode, { asOfDate: runDate, range: yahooRange });
         return {
           stockCode,
           bars: normalized.bars,
@@ -287,6 +314,7 @@ export async function GET(request: Request) {
     if (failed.length > failureLimit) {
       await writeBatchLog({
         runDate,
+        processName: batchLogName,
         status: "FAILED",
         stocksTotal: batch.length,
         stocksSuccess: successful.length,
@@ -305,6 +333,7 @@ export async function GET(request: Request) {
         {
           ok: false,
           target: target.target,
+          mode,
           status: "retry_required",
           cursor,
           total: codes.length,
@@ -323,6 +352,7 @@ export async function GET(request: Request) {
     const batchStatus = failed.length || invalidRows ? "PARTIAL" : "SUCCESS";
     await writeBatchLog({
       runDate,
+      processName: batchLogName,
       status: batchStatus,
       stocksTotal: batch.length,
       stocksSuccess: successful.length,
@@ -353,7 +383,7 @@ export async function GET(request: Request) {
           COALESCE(SUM(stocks_failed), 0)::int AS stocks_failed,
           COUNT(*) FILTER (WHERE status <> 'SUCCESS')::int AS partial_batches
         FROM public.etl_log
-        WHERE run_date = ${runDate} AND process_name = 'yahoo_eod_batch'
+        WHERE run_date = ${runDate} AND process_name = ${batchLogName}
       `) as Array<{
         stocks_total: number;
         stocks_success: number;
@@ -367,7 +397,7 @@ export async function GET(request: Request) {
           stocks_failed, error_message, started_at, finished_at, duration_sec
         )
         VALUES (
-          ${runDate}, 'yahoo_eod',
+          ${runDate}, ${processName},
           ${Number(summary.stocks_failed) > 0 || Number(summary.partial_batches) > 0 ? "PARTIAL" : "SUCCESS"},
           ${summary.stocks_total}, ${summary.stocks_success}, ${summary.stocks_failed},
           ${Number(summary.stocks_failed) > 0 ? "One or more Yahoo ticker requests failed; see yahoo_eod_batch logs." : null},
@@ -385,6 +415,7 @@ export async function GET(request: Request) {
       {
         ok: true,
         target: target.target,
+        mode,
         status: completed ? "completed" : batchStatus.toLowerCase(),
         run_date: runDate,
         cursor_start: cursor,
@@ -412,7 +443,7 @@ export async function GET(request: Request) {
       // Keep the original ETL error; a failed DB connection may also block lease cleanup.
     }
     return NextResponse.json(
-      { ok: false, target: target.target, run_date: runDate, error: message.slice(0, 500) },
+      { ok: false, target: target.target, mode, run_date: runDate, error: message.slice(0, 500) },
       { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
