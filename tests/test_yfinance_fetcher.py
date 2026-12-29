@@ -104,12 +104,13 @@ class YahooFetcherTests(unittest.TestCase):
             result = fetcher.fetch_ohlcv(["BBCA"], period="1d", use_cache=True)
         self.assertEqual(result, {})
 
-    def test_yahoo_provenance_keeps_adjustment_and_volume_unknown(self):
+    def test_yahoo_provenance_keeps_adjustment_unknown_and_volume_shares(self):
         from src.data.market_data_contract import SourceProvenance
 
         provenance = SourceProvenance.yahoo_daily()
         self.assertEqual(provenance.price_adjustment, "unknown")
-        self.assertEqual(provenance.volume_unit, "unknown")
+        self.assertEqual(provenance.volume_unit, "shares")
+        self.assertTrue(provenance.volume_unit_evidence)
 
 
 if __name__ == "__main__":
