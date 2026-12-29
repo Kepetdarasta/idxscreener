@@ -45,7 +45,7 @@ class YahooFetcherTests(unittest.TestCase):
         kwargs = download.call_args.kwargs
         self.assertEqual(kwargs["start"], "2026-01-01")
         self.assertEqual(kwargs["end"], "2026-02-01")
-        self.assertTrue(kwargs["auto_adjust"])
+        self.assertFalse(kwargs["auto_adjust"])
         self.assertNotIn("period", kwargs)
 
     def test_history_rejects_invalid_date_range(self):
@@ -103,6 +103,13 @@ class YahooFetcherTests(unittest.TestCase):
         ):
             result = fetcher.fetch_ohlcv(["BBCA"], period="1d", use_cache=True)
         self.assertEqual(result, {})
+
+    def test_yahoo_provenance_marks_price_as_unadjusted_and_volume_unknown(self):
+        from src.data.market_data_contract import SourceProvenance
+
+        provenance = SourceProvenance.yahoo_daily()
+        self.assertEqual(provenance.price_adjustment, "unadjusted")
+        self.assertEqual(provenance.volume_unit, "unknown")
 
 
 if __name__ == "__main__":
