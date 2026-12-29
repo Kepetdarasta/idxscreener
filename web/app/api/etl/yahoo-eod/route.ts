@@ -154,7 +154,7 @@ export async function GET(request: Request) {
           "unknown", "shares", VOLUME_EVIDENCE, "not_available_from_yahoo",
           "not_available_from_yahoo", new Date().toISOString(),
         );
-        return `(${Array.from({ length: columnsPerRow }, (_, i) => `${base + i + 1}`).join(",")})`;
+        return `(${Array.from({ length: columnsPerRow }, (_, i) => "$" + (base + i + 1)).join(",")})`;
       });
       const query = `
         INSERT INTO public.daily_ohlcv (
@@ -272,10 +272,10 @@ export async function GET(request: Request) {
         UPDATE public.etl_job_state
         SET status = 'completed', lease_until = NULL,
             completed_at = now(), updated_at = now()
-        WHERE process_name = ${PROCESS_NAME} AND run_date = ${runDate}
+        WHERE process_name = ${processName} AND run_date = ${runDate}
       `;
       return NextResponse.json(
-        { ok: true, target: target.target, status: "completed", cursor, total: codes.length },
+        { ok: true, target: target.target, mode, status: "completed", cursor, total: codes.length },
         { headers: { "Cache-Control": "no-store" } },
       );
     }
@@ -327,7 +327,7 @@ export async function GET(request: Request) {
       await sql`
         UPDATE public.etl_job_state
         SET lease_until = NULL, last_error = ${errorMessage}, updated_at = now()
-        WHERE process_name = ${PROCESS_NAME} AND run_date = ${runDate}
+        WHERE process_name = ${processName} AND run_date = ${runDate}
       `;
       return NextResponse.json(
         {
@@ -371,7 +371,7 @@ export async function GET(request: Request) {
           last_error = ${errorMessage},
           updated_at = now(),
           completed_at = CASE WHEN ${completed} THEN now() ELSE NULL END
-      WHERE process_name = ${PROCESS_NAME} AND run_date = ${runDate}
+      WHERE process_name = ${processName} AND run_date = ${runDate}
     `;
 
     let aggregate = null;
@@ -400,7 +400,7 @@ export async function GET(request: Request) {
           ${runDate}, ${processName},
           ${Number(summary.stocks_failed) > 0 || Number(summary.partial_batches) > 0 ? "PARTIAL" : "SUCCESS"},
           ${summary.stocks_total}, ${summary.stocks_success}, ${summary.stocks_failed},
-          ${Number(summary.stocks_failed) > 0 ? "One or more Yahoo ticker requests failed; see yahoo_eod_batch logs." : null},
+          ${Number(summary.stocks_failed) > 0 ? "One or more Yahoo ticker requests failed; see the matching batch log entries." : null},
           ${startedAt.toISOString()}, ${finishedAt.toISOString()}, ${durationSeconds}
         )
       `;
@@ -437,7 +437,7 @@ export async function GET(request: Request) {
       await sql`
         UPDATE public.etl_job_state
         SET lease_until = NULL, last_error = ${message.slice(0, 4000)}, updated_at = now()
-        WHERE process_name = ${PROCESS_NAME} AND run_date = ${runDate}
+        WHERE process_name = ${processName} AND run_date = ${runDate}
       `;
     } catch {
       // Keep the original ETL error; a failed DB connection may also block lease cleanup.
