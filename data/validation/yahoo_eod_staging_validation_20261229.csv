@@ -14,7 +14,7 @@ negative_volume_rows,0,No negative volume stored
 invalid_ohlc_rows_persisted,0,Invalid Yahoo candle rows skipped before upsert
 duplicate_stock_date_rows,0,Unique stock_code/trade_date constraint verified
 price_adjustment,unknown,auto_adjust=false does not prove corporate-action normalization
-invalid_bootstrap_candles_skipped,8,Skipped rather than persisted
+invalid_bootstrap_candles_skipped,111,Skipped rather than persisted
 invalid_daily_candles_skipped,108,Skipped rather than persisted
 bootstrap_request_failures,0,All 945 ticker requests completed successfully
 daily_request_failures,0,All 945 ticker requests completed successfully
