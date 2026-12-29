@@ -12,6 +12,9 @@ on:
       - "*.py"
       - "requirements.txt"
       - "web/**"
+      - "data/universe/**"
+      - "data/validation/**"
+      - "sql/**"
       - ".github/workflows/application-ci.yml"
       - ".github/workflows/etl_pipeline.yml"
       - ".github/workflows/staging-readonly-ohlcv-check.yml"
@@ -26,6 +29,9 @@ on:
       - "*.py"
       - "requirements.txt"
       - "web/**"
+      - "data/universe/**"
+      - "data/validation/**"
+      - "sql/**"
       - ".github/workflows/application-ci.yml"
   workflow_dispatch:
 
