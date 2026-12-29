@@ -124,10 +124,10 @@ test("market context identifies bullish structure, SMC range position, momentum 
   });
   const result = analyzeMarketContext(rising);
   assert.equal(result.marketStructure, "bullish");
-  assert.ok(result.momentum20 !== null && result.momentum20 > 0);
-  assert.ok(result.momentum60 !== null && result.momentum60 > 0);
-  assert.ok(result.volumeRatio20 !== null && result.volumeRatio20 > 2);
-  assert.ok(result.rangePosition !== null && result.rangePosition >= 0 && result.rangePosition <= 1);
+  assert.ok(typeof result.momentum20 === "number" && result.momentum20 > 0);
+  assert.ok(typeof result.momentum60 === "number" && result.momentum60 > 0);
+  assert.ok(typeof result.volumeRatio20 === "number" && result.volumeRatio20 > 2);
+  assert.ok(typeof result.rangePosition === "number" && result.rangePosition >= 0 && result.rangePosition <= 1);
   assert.notEqual(result.smcZone, "insufficient");
 });
 
