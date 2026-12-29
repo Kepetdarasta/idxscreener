@@ -127,12 +127,14 @@ export async function fetchYahooDaily(
     asOfDate: string;
     fetchImpl?: typeof fetch;
     retries?: number;
+    range?: "10d" | "2y";
   },
 ): Promise<YahooNormalization> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const retries = options.retries ?? 3;
   const symbol = `${stockCode}.JK`;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=10d&interval=1d&events=div%2Csplits`;
+  const range = options.range ?? "10d";
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d&events=div%2Csplits`;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
