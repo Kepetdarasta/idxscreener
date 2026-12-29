@@ -92,92 +92,6 @@ function getTargetConfig(): TargetConfig {
   };
 }
 
-async function upsertBars(
-  sql: ReturnType<typeof neon>,
-  bars: YahooBar[],
-): Promise<void> {
-  const chunkSize = 200;
-  const columnsPerRow = 17;
-
-  for (let offset = 0; offset < bars.length; offset += chunkSize) {
-    const chunk = bars.slice(offset, offset + chunkSize);
-    const params: unknown[] = [];
-    const values = chunk.map((bar, index) => {
-      const base = index * columnsPerRow;
-      params.push(
-        bar.stockCode,
-        bar.tradeDate,
-        bar.open,
-        bar.high,
-        bar.low,
-        bar.close,
-        bar.volume,
-        0,
-        0,
-        "yahoo_finance",
-        "yahoo_chart_api_v8_auto_adjust_false",
-        "unknown",
-        "shares",
-        VOLUME_EVIDENCE,
-        "not_available_from_yahoo",
-        "not_available_from_yahoo",
-        new Date().toISOString(),
-      );
-      return `(${Array.from({ length: columnsPerRow }, (_, i) => `$${base + i + 1}`).join(",")})`;
-    });
-
-    const query = `
-      INSERT INTO public.daily_ohlcv (
-        stock_code, trade_date, open_price, high_price, low_price, close_price,
-        volume, value, frequency, source, source_version, price_adjustment,
-        volume_unit, volume_unit_evidence, value_source, frequency_source, ingested_at
-      )
-      VALUES ${values.join(",")}
-      ON CONFLICT (stock_code, trade_date) DO UPDATE SET
-        open_price = EXCLUDED.open_price,
-        high_price = EXCLUDED.high_price,
-        low_price = EXCLUDED.low_price,
-        close_price = EXCLUDED.close_price,
-        volume = EXCLUDED.volume,
-        source = EXCLUDED.source,
-        source_version = EXCLUDED.source_version,
-        price_adjustment = EXCLUDED.price_adjustment,
-        volume_unit = EXCLUDED.volume_unit,
-        volume_unit_evidence = EXCLUDED.volume_unit_evidence,
-        ingested_at = EXCLUDED.ingested_at
-    `;
-    await sql.query(query, params);
-  }
-}
-
-async function writeBatchLog(
-  sql: ReturnType<typeof neon>,
-  values: {
-    runDate: string;
-    status: string;
-    stocksTotal: number;
-    stocksSuccess: number;
-    stocksFailed: number;
-    errorMessage: string | null;
-    startedAt: string;
-    finishedAt: string;
-    durationSeconds: number;
-  },
-): Promise<void> {
-  await sql`
-    INSERT INTO public.etl_log (
-      run_date, process_name, status, stocks_total, stocks_success,
-      stocks_failed, error_message, started_at, finished_at, duration_sec
-    )
-    VALUES (
-      ${values.runDate}, 'yahoo_eod_batch', ${values.status},
-      ${values.stocksTotal}, ${values.stocksSuccess}, ${values.stocksFailed},
-      ${values.errorMessage}, ${values.startedAt}, ${values.finishedAt},
-      ${values.durationSeconds}
-    )
-  `;
-}
-
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
@@ -200,6 +114,71 @@ export async function GET(request: Request) {
   const startedAt = new Date();
   const runDate = jakartaDate(startedAt);
   const sql = neon(target.connectionString);
+
+  const upsertBars = async (bars: YahooBar[]): Promise<void> => {
+    const chunkSize = 200;
+    const columnsPerRow = 17;
+    for (let offset = 0; offset < bars.length; offset += chunkSize) {
+      const chunk = bars.slice(offset, offset + chunkSize);
+      const params: unknown[] = [];
+      const values = chunk.map((bar, index) => {
+        const base = index * columnsPerRow;
+        params.push(
+          bar.stockCode, bar.tradeDate, bar.open, bar.high, bar.low, bar.close,
+          bar.volume, 0, 0, "yahoo_finance", "yahoo_chart_api_v8_auto_adjust_false",
+          "unknown", "shares", VOLUME_EVIDENCE, "not_available_from_yahoo",
+          "not_available_from_yahoo", new Date().toISOString(),
+        );
+        return `(${Array.from({ length: columnsPerRow }, (_, i) => `${base + i + 1}`).join(",")})`;
+      });
+      const query = `
+        INSERT INTO public.daily_ohlcv (
+          stock_code, trade_date, open_price, high_price, low_price, close_price,
+          volume, value, frequency, source, source_version, price_adjustment,
+          volume_unit, volume_unit_evidence, value_source, frequency_source, ingested_at
+        )
+        VALUES ${values.join(",")}
+        ON CONFLICT (stock_code, trade_date) DO UPDATE SET
+          open_price = EXCLUDED.open_price,
+          high_price = EXCLUDED.high_price,
+          low_price = EXCLUDED.low_price,
+          close_price = EXCLUDED.close_price,
+          volume = EXCLUDED.volume,
+          source = EXCLUDED.source,
+          source_version = EXCLUDED.source_version,
+          price_adjustment = EXCLUDED.price_adjustment,
+          volume_unit = EXCLUDED.volume_unit,
+          volume_unit_evidence = EXCLUDED.volume_unit_evidence,
+          ingested_at = EXCLUDED.ingested_at
+      `;
+      await sql.query(query, params);
+    }
+  };
+
+  const writeBatchLog = async (values: {
+    runDate: string;
+    status: string;
+    stocksTotal: number;
+    stocksSuccess: number;
+    stocksFailed: number;
+    errorMessage: string | null;
+    startedAt: string;
+    finishedAt: string;
+    durationSeconds: number;
+  }): Promise<void> => {
+    await sql`
+      INSERT INTO public.etl_log (
+        run_date, process_name, status, stocks_total, stocks_success,
+        stocks_failed, error_message, started_at, finished_at, duration_sec
+      )
+      VALUES (
+        ${values.runDate}, 'yahoo_eod_batch', ${values.status},
+        ${values.stocksTotal}, ${values.stocksSuccess}, ${values.stocksFailed},
+        ${values.errorMessage}, ${values.startedAt}, ${values.finishedAt},
+        ${values.durationSeconds}
+      )
+    `;
+  };
 
   try {
     const stockRows = (await sql`
@@ -306,7 +285,7 @@ export async function GET(request: Request) {
         : null;
 
     if (failed.length > failureLimit) {
-      await writeBatchLog(sql, {
+      await writeBatchLog({
         runDate,
         status: "FAILED",
         stocksTotal: batch.length,
@@ -337,12 +316,12 @@ export async function GET(request: Request) {
       );
     }
 
-    await upsertBars(sql, bars);
+    await upsertBars(bars);
 
     const nextCursor = cursor + batch.length;
     const completed = nextCursor >= codes.length;
     const batchStatus = failed.length || invalidRows ? "PARTIAL" : "SUCCESS";
-    await writeBatchLog(sql, {
+    await writeBatchLog({
       runDate,
       status: batchStatus,
       stocksTotal: batch.length,
