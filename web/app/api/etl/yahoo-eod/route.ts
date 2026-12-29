@@ -94,16 +94,26 @@ function getTargetConfig(): TargetConfig {
 }
 
 export async function GET(request: Request) {
+  const requestUrl = new URL(request.url);
+  const mode = requestUrl.searchParams.get("mode") ?? "daily";
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  const cronAuthorized = Boolean(
+    cronSecret && request.headers.get("authorization") === `Bearer ${cronSecret}`,
+  );
+  const previewManualToken = process.env.STAGING_ETL_MANUAL_TOKEN;
+  const previewManualAuthorized = Boolean(
+    process.env.VERCEL_ENV === "preview"
+    && process.env.IDX_ETL_TARGET === "STAGING"
+    && mode === "bootstrap"
+    && previewManualToken
+    && requestUrl.searchParams.get("manual_token") === previewManualToken,
+  );
+  if (!cronAuthorized && !previewManualAuthorized) {
     return NextResponse.json(
       { ok: false, error: "Unauthorized." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
-
-  const requestUrl = new URL(request.url);
-  const mode = requestUrl.searchParams.get("mode") ?? "daily";
   if (mode !== "daily" && mode !== "bootstrap") {
     return NextResponse.json(
       { ok: false, error: "Mode must be daily or bootstrap." },
