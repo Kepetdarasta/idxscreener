@@ -45,7 +45,7 @@ class YahooFetcherTests(unittest.TestCase):
         kwargs = download.call_args.kwargs
         self.assertEqual(kwargs["start"], "2026-01-01")
         self.assertEqual(kwargs["end"], "2026-02-01")
-        self.assertTrue(kwargs["auto_adjust"])
+        self.assertFalse(kwargs["auto_adjust"])
         self.assertNotIn("period", kwargs)
 
     def test_history_rejects_invalid_date_range(self):
@@ -81,6 +81,7 @@ class YahooFetcherTests(unittest.TestCase):
             {column: [10.0] * len(dates) for column in fetcher.OHLCV_COLUMNS},
             index=dates,
         )
+        frame["source_version"] = "yahoo_auto_adjust_false"
         self.assertTrue(
             fetcher._cache_is_usable(frame, "1y", today="2026-12-21")
         )
@@ -103,6 +104,39 @@ class YahooFetcherTests(unittest.TestCase):
         ):
             result = fetcher.fetch_ohlcv(["BBCA"], period="1d", use_cache=True)
         self.assertEqual(result, {})
+
+    def test_cache_rejects_legacy_adjusted_cache_without_source_version(self):
+        dates = pd.bdate_range(end="2026-12-18", periods=260)
+        frame = pd.DataFrame(
+            {column: [10.0] * len(dates) for column in fetcher.OHLCV_COLUMNS},
+            index=dates,
+        )
+        self.assertFalse(fetcher._cache_is_usable(frame, "1y", today="2026-12-21"))
+
+    def test_legacy_batch_download_uses_auto_adjust_false_and_tags_cache(self):
+        dates = pd.bdate_range(end="2026-12-18", periods=6)
+        frame = pd.DataFrame(
+            {
+                "Open": [10.0] * 6,
+                "High": [11.0] * 6,
+                "Low": [9.0] * 6,
+                "Close": [10.5] * 6,
+                "Volume": [100] * 6,
+            },
+            index=dates,
+        )
+        with patch.object(fetcher.yf, "download", return_value=frame) as download:
+            result = fetcher._download_batch(["BBCA"], "6mo", "1d")
+        self.assertFalse(download.call_args.kwargs["auto_adjust"])
+        self.assertEqual(result["BBCA"]["source_version"].iloc[0], "yahoo_auto_adjust_false")
+
+    def test_yahoo_provenance_keeps_adjustment_unknown_and_volume_shares(self):
+        from src.data.market_data_contract import SourceProvenance
+
+        provenance = SourceProvenance.yahoo_daily()
+        self.assertEqual(provenance.price_adjustment, "unknown")
+        self.assertEqual(provenance.volume_unit, "shares")
+        self.assertTrue(provenance.volume_unit_evidence)
 
 
 if __name__ == "__main__":

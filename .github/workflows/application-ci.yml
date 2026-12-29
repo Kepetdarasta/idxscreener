@@ -5,12 +5,16 @@ on:
     branches:
       - chore/staging-schema-audit-workflow
       - feature/hybrid-preview-foundation
+      - feature/yahoo-eod-production-readiness
     paths:
       - "src/**"
       - "tests/**"
       - "*.py"
       - "requirements.txt"
       - "web/**"
+      - "data/universe/**"
+      - "data/validation/**"
+      - "sql/**"
       - ".github/workflows/application-ci.yml"
       - ".github/workflows/etl_pipeline.yml"
       - ".github/workflows/staging-readonly-ohlcv-check.yml"
@@ -25,6 +29,9 @@ on:
       - "*.py"
       - "requirements.txt"
       - "web/**"
+      - "data/universe/**"
+      - "data/validation/**"
+      - "sql/**"
       - ".github/workflows/application-ci.yml"
   workflow_dispatch:
 
@@ -69,7 +76,8 @@ jobs:
           assert metadata["matched_candidate_count"] == 944, metadata
           assert metadata["missing_stock_name_count"] == 0, metadata
           assert metadata["missing_listing_board_count"] == 3, metadata
-          assert plan["approved_row_count"] == 0, plan["approved_row_count"]
+          assert plan["approved_row_count"] == 944, plan["approved_row_count"]
+          assert plan["excluded_count"] == 0, plan["excluded_count"]
           assert plan["database_write_performed"] is False
           assert report["database_write_performed"] is False
           print({
@@ -97,7 +105,8 @@ jobs:
           assert metadata["matched_candidate_count"] == 945, metadata
           assert metadata["missing_stock_name_count"] == 0, metadata
           assert metadata["missing_listing_board_count"] == 2, metadata
-          assert plan["approved_row_count"] == 0, plan["approved_row_count"]
+          assert plan["approved_row_count"] == 945, plan["approved_row_count"]
+          assert plan["excluded_count"] == 0, plan["excluded_count"]
           assert plan["database_write_performed"] is False
           assert report["database_write_performed"] is False
           print({

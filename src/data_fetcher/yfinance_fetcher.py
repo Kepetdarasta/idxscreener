@@ -1,7 +1,7 @@
 """Yahoo Finance OHLCV downloader.
 
 The legacy ADMD API remains compatible. Historical downloads use a separate,
-raw-only path and never read/write the ADMD processed cache.
+provider-quote path with explicit `auto_adjust=False` and never read/write the ADMD processed cache.
 """
 from __future__ import annotations
 
@@ -46,6 +46,12 @@ def _period_start(period: str, today=None):
 def _cache_is_usable(frame: pd.DataFrame, period: str, today=None) -> bool:
     """Reject cache files that cannot cover the requested period or are stale."""
     if frame is None or frame.empty or not isinstance(frame.index, pd.DatetimeIndex):
+        return False
+    # Reject legacy adjusted-price cache files; only reuse caches tagged with the
+    # current explicit auto_adjust=False source contract.
+    if "source_version" not in frame.columns:
+        return False
+    if not frame["source_version"].eq("yahoo_auto_adjust_false").all():
         return False
     start = _period_start(period, today=today)
     if start is None:
@@ -135,7 +141,11 @@ def download_history(
     end_date,
     interval: str = "1d",
 ) -> Dict[str, pd.DataFrame]:
-    """Download raw adjusted OHLCV for [start_date, end_date), without cache/features.
+    """Download provider OHLCV for [start_date, end_date) with auto_adjust=False.
+
+    This avoids yfinance applying its automatic OHLC adjustment, but does not
+    prove that Yahoo has not already applied split/rights normalization. The
+    canonical price-adjustment status therefore remains unknown pending audit.
 
     Zero-volume and structurally invalid rows are retained for later audit.
     Yahoo's end_date is exclusive. This function performs no database writes.
@@ -168,7 +178,7 @@ def _download_history_batch(
                 start=start_date,
                 end=end_date,
                 interval=interval,
-                auto_adjust=True,
+                auto_adjust=False,
                 group_by="ticker",
                 progress=False,
                 threads=False,
@@ -251,7 +261,7 @@ def _download_batch(tickers: List[str], period: str, interval: str) -> Dict[str,
                 symbols[0] if len(symbols) == 1 else symbols,
                 period=period,
                 interval=interval,
-                auto_adjust=True,
+                auto_adjust=False,
                 group_by="ticker",
                 progress=False,
                 threads=False,
@@ -294,6 +304,7 @@ def _process_df(df: pd.DataFrame) -> Optional[pd.DataFrame]:
         out["vol_avg20"] = out["Volume"].rolling(20, min_periods=5).mean()
         out["vol_ratio"] = out["Volume"] / out["vol_avg20"]
         out["high_5d"] = out["High"].shift(1).rolling(5, min_periods=3).max()
+        out["source_version"] = "yahoo_auto_adjust_false"
         return out
     except Exception:
         logger.warning("_process_df error", exc_info=True)

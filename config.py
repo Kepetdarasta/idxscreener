@@ -6,6 +6,7 @@
 
 from pathlib import Path
 from dotenv import load_dotenv
+import csv
 import os
 
 load_dotenv()  # baca .env untuk API keys
@@ -126,8 +127,33 @@ IDXHIDIV20 = [
     "PGAS", "PTBA", "PTRO", "SMGR", "TLKM", "UNTR",
 ]
 
-# Default universe yang dipakai screener
-DEFAULT_UNIVERSE = LQ45
+# Full ordinary-share universe (all IDX listing boards), sourced from the
+# evidence-reviewed 19 December 2026 IDX snapshot. Fail closed rather than
+# silently falling back to LQ45 if the approved universe file is missing.
+ORDINARY_SHARE_UNIVERSE_PATH = DATA_UNIVERSE_DIR / "idx_universe_codes_20261219.csv"
+
+
+def _load_default_universe() -> list[str]:
+    if not ORDINARY_SHARE_UNIVERSE_PATH.exists():
+        raise FileNotFoundError(
+            f"Approved ordinary-share universe file is missing: {ORDINARY_SHARE_UNIVERSE_PATH}"
+        )
+    with ORDINARY_SHARE_UNIVERSE_PATH.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = csv.DictReader(handle)
+        codes = [
+            str(row.get("stock_code") or "").strip().upper()
+            for row in rows
+            if str(row.get("stock_code") or "").strip()
+        ]
+    if len(codes) != 945 or len(set(codes)) != len(codes):
+        raise RuntimeError(
+            "Approved ordinary-share universe must contain exactly 945 unique stock codes; "
+            f"found {len(codes)} rows and {len(set(codes))} unique codes."
+        )
+    return sorted(codes)
+
+
+DEFAULT_UNIVERSE = _load_default_universe()
 
 # =============================================================================
 # LOGGING

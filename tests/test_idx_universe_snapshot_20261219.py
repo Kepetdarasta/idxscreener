@@ -39,10 +39,13 @@ class IdxUniverseSnapshot20261219Tests(unittest.TestCase):
         self.assertEqual(len(metadata), 945)
         self.assertEqual(len(register), 945)
 
-    def test_all_candidates_remain_fail_closed_and_dry_run_approves_none(self):
+    def test_all_candidates_have_evidence_and_dry_run_approves_verified_ordinary_shares(self):
         rows = read_csv(self.register_path)
-        self.assertTrue(all(row["instrument_type_status"] == "REVIEW_REQUIRED" for row in rows))
-        self.assertTrue(all(row["ordinary_share_verified"] == "false" for row in rows))
+        self.assertTrue(all(row["instrument_type_status"] == "ORDINARY_SHARE_VERIFIED" for row in rows))
+        self.assertTrue(all(row["ordinary_share_verified"] == "true" for row in rows))
+        self.assertTrue(all(row["class_evidence_security_identifier"] == row["stock_code"] for row in rows))
+        self.assertTrue(all(row["class_evidence_source_url"].startswith("https://") for row in rows))
+        self.assertTrue(all(row["class_evidence_reference"] for row in rows))
         self.assertTrue(all(row["listing_status"] == "ACTIVE_LISTED" for row in rows))
         self.assertTrue(all(row["listing_status_verified"] == "true" for row in rows))
         self.assertTrue(all(row["listing_evidence_publisher"] == "Indonesia Stock Exchange (IDX)" for row in rows))
@@ -54,8 +57,12 @@ class IdxUniverseSnapshot20261219Tests(unittest.TestCase):
         self.assertEqual(report["metadata"]["matched_candidate_count"], 945)
         self.assertEqual(report["metadata"]["missing_stock_name_count"], 0)
         self.assertEqual(report["metadata"]["missing_listing_board_count"], 2)
-        self.assertEqual(report["plan"]["approved_row_count"], 0)
-        self.assertEqual(report["plan"]["excluded_count"], 945)
+        self.assertEqual(report["plan"]["approved_row_count"], 945)
+        self.assertEqual(report["plan"]["excluded_count"], 0)
+        self.assertEqual(sum(row["special_monitoring_status"] for row in report["plan"]["rows"]), 49)
+        self.assertEqual(sum(row["board"] == "MAIN" for row in report["plan"]["rows"]), 256)
+        self.assertEqual(sum(row["board"] == "DEVELOPMENT" for row in report["plan"]["rows"]), 595)
+        self.assertEqual(sum(row["board"] == "ACCELERATION" for row in report["plan"]["rows"]), 43)
         self.assertFalse(report["database_write_performed"])
         self.assertFalse(report["plan"]["database_write_performed"])
 

@@ -13,10 +13,11 @@ class MarketDataContractTests(unittest.TestCase):
         self.assertEqual(p.price_adjustment, "unknown")
         self.assertEqual(p.volume_unit, "unknown")
 
-    def test_yahoo_prices_are_adjusted_but_volume_unit_stays_unknown(self):
+    def test_yahoo_price_adjustment_unknown_and_volume_in_shares(self):
         p = SourceProvenance.yahoo_daily()
-        self.assertEqual(p.price_adjustment, "adjusted")
-        self.assertEqual(p.volume_unit, "unknown")
+        self.assertEqual(p.price_adjustment, "unknown")
+        self.assertEqual(p.volume_unit, "shares")
+        self.assertTrue(p.volume_unit_evidence)
 
     def test_naive_fetch_timestamp_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
