@@ -2,9 +2,9 @@
  * Read-only IDX freshness assessment for the web Data Health page.
  *
  * Calendar coverage is deliberately limited to the reviewed 2026–2027
- * exchange calendars. The expected date is the most recent completed
- * trading session strictly before today's Jakarta calendar date. This
- * avoids flagging an in-progress session before EOD data is published.
+ * exchange calendars. Before 20:00 WIB the expected date is the prior
+ * completed session; after the daily ETL window, today's session may be
+ * assessed. Current-day candles remain provisional until that cutoff.
  */
 export type CalendarStatus = "TRADING_DAY" | "EXCHANGE_HOLIDAY" | "WEEKEND" | "UNSUPPORTED_CALENDAR";
 export type FreshnessStatus =
@@ -13,6 +13,7 @@ export type FreshnessStatus =
   | "MISSING_EXPECTED_DATE"
   | "NO_HISTORY"
   | "INVALID_BAR"
+  | "CURRENT_SESSION_UNCONFIRMED"
   | "FUTURE_DATA";
 
 export type FreshnessInput = {
@@ -94,7 +95,7 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function jakartaDate(now: Date): string {
+export function getJakartaDate(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
@@ -157,9 +158,29 @@ export function getLatestCompletedIdxTradingDate(now: Date): {
   announcement: string | null;
   sourceUrl: string | null;
 } {
-  const today = jakartaDate(now);
+  const today = getJakartaDate(now);
   const todayDate = new Date(`${today}T00:00:00.000Z`);
-  // Strictly before today: do not mark a session stale while it is still underway.
+  const todayStatus = getIdxCalendarDayStatus(today);
+  const timeParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(timeParts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(timeParts.find((part) => part.type === "minute")?.value ?? "0");
+  // After 20:00 WIB, allow the current trading date to become the expected EOD
+  // session. This gives the 18:00 WIB ETL time to finish before judging freshness.
+  if (todayStatus.isTradingDay && hour * 60 + minute >= 20 * 60) {
+    return {
+      expectedDate: today,
+      status: todayStatus.status,
+      reason: "Sesi perdagangan hari ini telah melewati batas pemeriksaan EOD 20:00 WIB.",
+      announcement: todayStatus.announcement,
+      sourceUrl: todayStatus.sourceUrl,
+    };
+  }
+  // Before the EOD cutoff, use the previous completed session; today's bar is provisional.
   for (let offset = 1; offset <= 370; offset += 1) {
     const candidate = new Date(todayDate.getTime() - offset * 86_400_000);
     const date = isoDate(candidate);
@@ -202,6 +223,7 @@ export function isMarketDataStale(latestCandleDate: string | null, expectedSessi
 export function assessFreshnessRows(
   rows: FreshnessInput[],
   expectedDate: string,
+  currentDate: string = expectedDate,
 ): FreshnessAssessment[] {
   const expected = getIdxCalendarDayStatus(expectedDate);
   if (!expected.isTradingDay) {
@@ -210,6 +232,7 @@ export function assessFreshnessRows(
   return rows.map((row) => {
     let status: FreshnessStatus;
     if (!row.latestDate) status = "NO_HISTORY";
+    else if (row.latestDate > expectedDate && row.latestDate === currentDate) status = "CURRENT_SESSION_UNCONFIRMED";
     else if (row.latestDate > expectedDate) status = "FUTURE_DATA";
     else if (row.latestDate < expectedDate) status = "MISSING_EXPECTED_DATE";
     else if (

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   assessFreshnessRows,
   getIdxCalendarDayStatus,
+  getJakartaDate,
   getLatestCompletedIdxTradingDate,
   isMarketDataStale,
 } from "../lib/idx-freshness.ts";
@@ -36,6 +37,14 @@ test("latest completed session skips current day, holidays, and weekends in Jaka
   assert.equal(result.status, "TRADING_DAY");
 });
 
+test("current trading date remains provisional until 20:00 WIB", () => {
+  const beforeCutoff = getLatestCompletedIdxTradingDate(new Date("2026-12-29T11:59:00.000Z"));
+  const afterCutoff = getLatestCompletedIdxTradingDate(new Date("2026-12-29T13:00:00.000Z"));
+  assert.equal(beforeCutoff.expectedDate, "2026-12-28");
+  assert.equal(afterCutoff.expectedDate, "2026-12-29");
+  assert.equal(getJakartaDate(new Date("2026-12-29T04:00:00.000Z")), "2026-12-29");
+});
+
 test("year boundary uses the reviewed previous-year calendar", () => {
   const result = getLatestCompletedIdxTradingDate(new Date("2027-01-02T04:00:00.000Z"));
   assert.equal(result.expectedDate, "2026-12-30");
@@ -47,21 +56,23 @@ test("unsupported current calendar never guesses a weekday", () => {
   assert.equal(result.status, "UNSUPPORTED_CALENDAR");
 });
 
-test("freshness statuses cover all six required states", () => {
+test("freshness statuses cover all seven required states", () => {
   const result = assessFreshnessRows([
     row(),
     row({ code: "ZERO", volume: 0 }),
     row({ code: "MISSING", latestDate: "2026-12-22" }),
     row({ code: "NONE", latestDate: null }),
     row({ code: "INVALID", high: 8900 }),
-    row({ code: "FUTURE", latestDate: "2026-12-24" }),
-  ], "2026-12-23");
+    row({ code: "CURRENT", latestDate: "2026-12-24" }),
+    row({ code: "FUTURE", latestDate: "2026-12-25" }),
+  ], "2026-12-23", "2026-12-24");
   assert.deepEqual(result.map((item) => item.status), [
     "FRESH",
     "ZERO_VOLUME",
     "MISSING_EXPECTED_DATE",
     "NO_HISTORY",
     "INVALID_BAR",
+    "CURRENT_SESSION_UNCONFIRMED",
     "FUTURE_DATA",
   ]);
 });
